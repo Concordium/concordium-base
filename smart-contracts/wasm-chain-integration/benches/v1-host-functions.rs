@@ -33,14 +33,14 @@ use std::time::Duration;
 static CONTRACT_BYTES_HOST_FUNCTIONS: &[u8] = include_bytes!("./code/v1/host-functions.wasm");
 
 /// Construct the initial state for the benchmark from given key-value pairs.
-fn mk_state<A: AsRef<[u8]>, B: Copy>(inputs: &[(A, B)]) -> (MutableState, Loader<Vec<u8>>)
+fn mk_state<A: AsRef<[u8]>, B: Clone>(inputs: &[(A, B)]) -> (MutableState, Loader<Vec<u8>>)
 where
     Vec<u8>: From<B>,
 {
     let mut node = MutableTrie::empty();
     let mut loader = Loader { inner: Vec::new() };
     for (k, v) in inputs {
-        node.insert(&mut loader, k.as_ref(), trie::Value::from(*v))
+        node.insert(&mut loader, k.as_ref(), trie::Value::from(v.clone()))
             .expect("No locks, so cannot fail.");
     }
     if let Some(trie) = node.freeze(&mut loader, &mut EmptyCollector) {
@@ -257,6 +257,88 @@ pub fn criterion_benchmark(c: &mut Criterion) {
         let name = "hostfn.write_output";
         let args = [machine::Value::I64(0)];
         add_benchmark(name, args, n, true)
+    }
+
+    // Benchmarks where the state consists of a single entry with a short key, and
+    // the size of the value of that entry is varied.
+    let mut add_benchmark_vary_value_size = |name: &str, args: [_; 1], n: usize, nrg: u64| {
+        let key = vec![17u8; 1];
+        let inputs = vec![(key.clone(), vec![0u8; n])];
+        let artifact = &artifact;
+        let key = &key;
+        let mk_data = || {
+            let (a, b) = mk_state(&inputs);
+            (a, b, vec![key.clone()])
+        };
+        let receive_ctx = &receive_ctx;
+        let args = &args[..];
+        let start_energy = InterpreterEnergy::new(nrg * 1000);
+        group.throughput(criterion::Throughput::Elements(nrg));
+        group.bench_function(
+            format!("{} value size n = {}", name, n),
+            move |b: &mut criterion::Bencher| {
+                b.iter_batched(
+                    mk_data,
+                    |(mut mutable_state, _, parameters)| {
+                        let mut backing_store = Loader { inner: Vec::new() };
+                        let inner = mutable_state.get_inner(&mut backing_store);
+                        let state = InstanceState::new(backing_store, inner);
+                        let mut host = ReceiveHost::<_, Vec<u8>, _, _> {
+                            energy: start_energy,
+                            stateless: StateLessReceiveHost {
+                                activation_frames: MAX_ACTIVATION_FRAMES,
+                                logs: v0::Logs::new(),
+                                receive_ctx,
+                                return_value: Vec::new(),
+                                parameters,
+                                params: ReceiveParams::new_p5(),
+                            },
+                            state,
+                            trace: (),
+                        };
+                        let r = artifact
+                            .run(&mut host, name, args, CopyMeteringEnabled::True)
+                            .expect_err("Execution should fail due to out of energy.");
+                        // Should fail due to out of energy.
+                        assert!(
+                            r.downcast_ref::<concordium_smart_contract_engine::OutOfEnergy>()
+                                .is_some(),
+                            "Execution did not fail due to out of energy: {}.",
+                            r
+                        );
+                        let params = std::mem::take(&mut host.stateless.parameters);
+                        // it is not ideal to drop the host here since it might contain iterators and
+                        // entries which do take a bit of time to drop.
+                        drop(host);
+                        // return the state so that its drop is not counted in the benchmark.
+                        (mutable_state, params)
+                    },
+                    if n <= 1000 {
+                        BatchSize::SmallInput
+                    } else {
+                        BatchSize::LargeInput
+                    },
+                )
+            },
+        );
+        // restore the default throughput for subsequent benchmarks.
+        group.throughput(criterion::Throughput::Elements(nrg));
+    };
+
+    for n in [0, 10, 100, 1000, 10_000, 100_000, 1_000_000] {
+        let name = "hostfn.state_entry_size";
+        let args = [machine::Value::I64(0)];
+        add_benchmark_vary_value_size(name, args, n, nrg);
+    }
+
+    for n in [0, 10, 100, 1000, 10_000, 100_000, 1_000_000] {
+        let name = "hostfn.state_entry_resize";
+        let args = [machine::Value::I64(n as i64)];
+        // Growing the entry back to n bytes is charged 100 * n interpreter energy, so
+        // scale the energy so that at least ~100 iterations of truncate/grow are
+        // executed before running out of energy.
+        let resize_nrg = std::cmp::max(nrg, 10 * n as u64);
+        add_benchmark_vary_value_size(name, args, n, resize_nrg);
     }
 
     let mut add_invoke_benchmark = |name: &'static str, params: Vec<u8>, name_ext| {
