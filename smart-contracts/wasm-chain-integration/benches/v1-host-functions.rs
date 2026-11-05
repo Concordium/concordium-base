@@ -334,11 +334,7 @@ pub fn criterion_benchmark(c: &mut Criterion) {
     for n in [0, 10, 100, 1000, 10_000, 100_000, 1_000_000] {
         let name = "hostfn.state_entry_resize";
         let args = [machine::Value::I64(n as i64)];
-        // Growing the entry back to n bytes is charged 100 * n interpreter energy, so
-        // scale the energy so that at least ~100 iterations of truncate/grow are
-        // executed before running out of energy.
-        let resize_nrg = std::cmp::max(nrg, 10 * n as u64);
-        add_benchmark_vary_value_size(name, args, n, resize_nrg);
+        add_benchmark_vary_value_size(name, args, n, nrg);
     }
 
     let mut add_invoke_benchmark = |name: &'static str, params: Vec<u8>, name_ext| {
