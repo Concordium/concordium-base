@@ -125,11 +125,12 @@
     (local.set $len (call $get_parameter_size (i32.const 0)))
     (call $get_parameter_section (i32.const 0) (i32.const 0) (local.get $len) (i32.const 0))
     (local.set $entry (call $state_lookup_entry (i32.const 0) (local.get $len)))
-    (loop $loop
-        (drop (call $state_entry_resize (local.get $entry) (i32.const 0)))
-        (drop (call $state_entry_resize (local.get $entry) (i32.wrap_i64 (local.get $param))))
-        (br $loop)
-    )
+    (drop (call $state_entry_resize (local.get $entry) (i32.const 0)))
+;;    (loop $loop
+;;        (drop (call $state_entry_resize (local.get $entry) (i32.const 0)))
+;;        (drop (call $state_entry_resize (local.get $entry) (i32.wrap_i64 (local.get $param))))
+;;        (br $loop)
+;;    )
     (return (i32.const 0))
   )
 

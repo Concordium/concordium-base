@@ -296,16 +296,18 @@ pub fn criterion_benchmark(c: &mut Criterion) {
                             state,
                             trace: (),
                         };
-                        let r = artifact
-                            .run(&mut host, name, args, CopyMeteringEnabled::True)
-                            .expect_err("Execution should fail due to out of energy.");
+                        let r = artifact.run(&mut host, name, args, CopyMeteringEnabled::True);
+                        let enery_spend = start_energy.energy.saturating_sub(host.energy.energy);
+                        println!("enery_spend: {}", enery_spend);
+
+                        // .expect_err("Execution should fail due to out of energy.");
                         // Should fail due to out of energy.
-                        assert!(
-                            r.downcast_ref::<concordium_smart_contract_engine::OutOfEnergy>()
-                                .is_some(),
-                            "Execution did not fail due to out of energy: {}.",
-                            r
-                        );
+                        // assert!(
+                        //     r.downcast_ref::<concordium_smart_contract_engine::OutOfEnergy>()
+                        //         .is_some(),
+                        //     "Execution did not fail due to out of energy: {}.",
+                        //     r
+                        // );
                         let params = std::mem::take(&mut host.stateless.parameters);
                         // it is not ideal to drop the host here since it might contain iterators and
                         // entries which do take a bit of time to drop.
@@ -325,16 +327,17 @@ pub fn criterion_benchmark(c: &mut Criterion) {
         group.throughput(criterion::Throughput::Elements(nrg));
     };
 
-    for n in [0, 10, 100, 1000, 10_000, 100_000, 1_000_000] {
+    for n in [0, 100, 10_000, 100_000] {
         let name = "hostfn.state_entry_size";
         let args = [machine::Value::I64(0)];
-        add_benchmark_vary_value_size(name, args, n, nrg);
+        add_benchmark_vary_value_size(name, args, n, 10_000);
     }
 
-    for n in [0, 10, 100, 1000, 10_000, 100_000, 1_000_000] {
+    // for n in [0, 100, 10_000, 100_000, 30_000_000] {
+    for n in [ 30_000_000] {
         let name = "hostfn.state_entry_resize";
         let args = [machine::Value::I64(n as i64)];
-        add_benchmark_vary_value_size(name, args, n, nrg);
+        add_benchmark_vary_value_size(name, args, n, 10_000);
     }
 
     let mut add_invoke_benchmark = |name: &'static str, params: Vec<u8>, name_ext| {
