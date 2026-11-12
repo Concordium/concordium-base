@@ -29,6 +29,7 @@ use concordium_wasm::{
 use criterion::{black_box, criterion_group, criterion_main, BatchSize, Criterion};
 use sha2::Digest;
 use std::time::Duration;
+use log::info;
 
 static CONTRACT_BYTES_HOST_FUNCTIONS: &[u8] = include_bytes!("./code/v1/host-functions.wasm");
 
@@ -125,7 +126,7 @@ pub fn criterion_benchmark(c: &mut Criterion) {
         // be around 1M elements per second.
         group.throughput(criterion::Throughput::Elements(nrg));
         group.bench_function(
-            format!("{} n = {}", name, n),
+            format!("{} trie size = {}", name, n),
             move |b: &mut criterion::Bencher| {
                 b.iter_batched(
                     mk_data,
@@ -269,22 +270,32 @@ pub fn criterion_benchmark(c: &mut Criterion) {
         };
         let receive_ctx = &receive_ctx;
         let args = &args[..];
-        let mut remaining_energy = InterpreterEnergy::new(nrg * 1000);
+        let start_energy = InterpreterEnergy::new(nrg * 1000);
         group.throughput(criterion::Throughput::Elements(nrg));
         group.bench_function(
-            format!("{} value size n = {}", name, n),
+            format!("{} value size = {}", name, n),
             move |b: &mut criterion::Bencher| {
                 b.iter_batched(
                     mk_data,
-                    |(mutable_state, _, parameters)| {
+                    |(mut mutable_state, _, parameters)| {
+                        let mut i = 0;
+                        let mut remaining_energy = start_energy;
                         loop {
                             // The benchmarked function may modify the state, so make a fresh
                             // copy for each call.
                             let mut mutable_state = mutable_state.clone();
 
                             let mut backing_store = Loader { inner: Vec::new() };
+
+// todo ar change to load from store
                             let inner = mutable_state.get_inner(&mut backing_store);
                             let state = InstanceState::new(backing_store, inner);
+
+
+                            // println!("state: {:#?}", state);
+                            // println!("state root: {:#?}", inner.root);
+                            // println!("i: {}", i);
+                            // i += 1;
 
                             let mut host = ReceiveHost::<_, Vec<u8>, _, _> {
                                 energy: remaining_energy,
@@ -305,6 +316,8 @@ pub fn criterion_benchmark(c: &mut Criterion) {
                             match res {
                                 Ok(_) => {
                                     remaining_energy = host.energy;
+
+                                    // println!("state after: {:#?}", host.state);
 
                                     // Call again
                                     continue
@@ -339,14 +352,13 @@ pub fn criterion_benchmark(c: &mut Criterion) {
     for n in [0, 100, 10_000, 100_000] {
         let name = "hostfn.state_entry_size";
         let args = [machine::Value::I64(0)];
-        add_benchmark_with_value_size(name, args, n, 10_000);
+        add_benchmark_with_value_size(name, args, n, 1000);
     }
 
-    // for n in [0, 100, 10_000, 100_000, 30_000_000] {
-    for n in [30_000_000] {
+    for n in [0, 100, 10_000, 100_000, 1000_000, 10_000_000, 100_000_000] {
         let name = "hostfn.state_entry_resize";
         let args = [machine::Value::I64(n as i64)];
-        add_benchmark_with_value_size(name, args, n, 10_000);
+        add_benchmark_with_value_size(name, args, n, 100);
     }
 
     let mut add_invoke_benchmark = |name: &'static str, params: Vec<u8>, name_ext| {

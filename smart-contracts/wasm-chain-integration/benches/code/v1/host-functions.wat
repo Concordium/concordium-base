@@ -117,8 +117,8 @@
 
   ;; Precondition, parameter is the key to look up.
   ;; The entry at the given key exists.
-  ;; The argument (param) is the size to resize the entry to. Each iteration
-  ;; truncates the entry to 0 and then grows it back to the given size.
+  ;; The argument (param) is the size to resize the entry to.
+  ;; Truncates the entry to size 0.
   (func (export "hostfn.state_entry_resize") (param $param i64) (result i32)
     (local $entry i64)
     (local $len i32)
@@ -126,11 +126,6 @@
     (call $get_parameter_section (i32.const 0) (i32.const 0) (local.get $len) (i32.const 0))
     (local.set $entry (call $state_lookup_entry (i32.const 0) (local.get $len)))
     (drop (call $state_entry_resize (local.get $entry) (i32.const 0)))
-;;    (loop $loop
-;;        (drop (call $state_entry_resize (local.get $entry) (i32.const 0)))
-;;        (drop (call $state_entry_resize (local.get $entry) (i32.wrap_i64 (local.get $param))))
-;;        (br $loop)
-;;    )
     (return (i32.const 0))
   )
 
