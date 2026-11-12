@@ -56,15 +56,7 @@ where
 pub fn criterion_benchmark(c: &mut Criterion) {
     let mut group = c.benchmark_group("v1 host functions");
 
-    let nrg = 1000;
-
-    let start_energy = InterpreterEnergy::new(nrg * 1000);
-
-    // the throughput is meant to correspond to 1NRG. The reported throughput should
-    // be around 1M elements per second.
-    group
-        .measurement_time(Duration::from_secs(10))
-        .throughput(criterion::Throughput::Elements(nrg));
+    group.measurement_time(Duration::from_secs(10));
 
     let skeleton = parse::parse_skeleton(black_box(CONTRACT_BYTES_HOST_FUNCTIONS)).unwrap();
     let module = {
@@ -105,7 +97,8 @@ pub fn criterion_benchmark(c: &mut Criterion) {
         entrypoint: OwnedEntrypointName::new_unchecked("entrypoint".into()),
     };
 
-    let mut add_benchmark = |name: &str, args: [_; 1], n, empty_state: bool| {
+    // Add benchmark where the state consists of n entries.
+    let mut add_benchmark_with_trie_size = |name: &str, args: [_; 1], n, empty_state: bool| {
         let params = vec![17u8; n];
         let inputs = if empty_state {
             Vec::new()
@@ -126,6 +119,11 @@ pub fn criterion_benchmark(c: &mut Criterion) {
         };
         let receive_ctx = &receive_ctx;
         let args = &args[..];
+        let nrg = 1000;
+        let start_energy = InterpreterEnergy::new(nrg * 1000);
+        // The throughput is meant to correspond to 1NRG. The reported throughput should
+        // be around 1M elements per second.
+        group.throughput(criterion::Throughput::Elements(nrg));
         group.bench_function(
             format!("{} n = {}", name, n),
             move |b: &mut criterion::Bencher| {
@@ -178,90 +176,89 @@ pub fn criterion_benchmark(c: &mut Criterion) {
     for n in [0, 2, 10, 20, 40, 50, 100, 1000] {
         let name = "hostfn.state_create_entry";
         let args = [machine::Value::I64(0)];
-        add_benchmark(name, args, n, false);
+        add_benchmark_with_trie_size(name, args, n, false);
     }
 
     for n in [0, 2, 10, 20, 50, 100, 1000] {
         let name = "hostfn.state_lookup_entry";
         let args = [machine::Value::I64(0)];
-        add_benchmark(name, args, n, false);
+        add_benchmark_with_trie_size(name, args, n, false);
     }
 
     for n in [0, 2, 10, 20, 50, 100, 1000] {
         let name = "hostfn.state_entry_size";
         let args = [machine::Value::I64(0)];
-        add_benchmark(name, args, n, false);
+        add_benchmark_with_trie_size(name, args, n, false);
     }
 
     for n in [0, 2, 10, 20, 50, 100, 1000] {
         let name = "hostfn.state_entry_read";
         let args = [machine::Value::I64(n as i64)];
-        add_benchmark(name, args, n, false);
+        add_benchmark_with_trie_size(name, args, n, false);
     }
 
     for n in [0, 2, 10, 20, 50, 100, 1000, 10000] {
         let name = "hostfn.state_entry_write";
         let args = [machine::Value::I64(n as i64)];
-        add_benchmark(name, args, n, false)
+        add_benchmark_with_trie_size(name, args, n, false)
     }
 
     for n in [0, 2, 10, 20, 50, 100, 1000, 10000] {
         let name = "hostfn.state_delete_entry";
         let args = [machine::Value::I64(n as i64)];
-        add_benchmark(name, args, n, false)
+        add_benchmark_with_trie_size(name, args, n, false)
     }
 
     for n in [0, 2, 10, 20, 50, 100, 1000, 10000] {
         let name = "hostfn.state_delete_entry_nonexistent";
         let args = [machine::Value::I64(n as i64)];
-        add_benchmark(name, args, n, false);
+        add_benchmark_with_trie_size(name, args, n, false);
     }
 
     for n in [0, 2, 10, 20, 50, 100, 1000, 10000] {
         let name = "hostfn.state_iterate_prefix";
         let args = [machine::Value::I64(0)];
-        add_benchmark(name, args, n, false);
+        add_benchmark_with_trie_size(name, args, n, false);
     }
 
     for n in [0, 2, 10, 20, 50, 100, 1000, 10000] {
         let name = "hostfn.state_delete_prefix";
         let args = [machine::Value::I64(0)];
-        add_benchmark(name, args, n, false);
+        add_benchmark_with_trie_size(name, args, n, false);
     }
 
     for n in [0, 2, 10, 20, 50, 100, 1000, 10000] {
         let name = "hostfn.state_iterator_key_size";
         let args = [machine::Value::I64(0)];
-        add_benchmark(name, args, n, false)
+        add_benchmark_with_trie_size(name, args, n, false)
     }
 
     for n in [0, 2, 10, 20, 50, 100, 1000, 10000] {
         let name = "hostfn.state_iterator_key_read";
         let args = [machine::Value::I64(0)];
-        add_benchmark(name, args, n, false);
+        add_benchmark_with_trie_size(name, args, n, false);
     }
 
     for n in [0, 2, 10, 20, 50, 100, 1000, 10000] {
         let name = "hostfn.state_iterator_delete";
         let args = [machine::Value::I64(0)];
-        add_benchmark(name, args, n, false)
+        add_benchmark_with_trie_size(name, args, n, false)
     }
 
     for n in [0, 2, 10, 20, 50, 100, 10000] {
         let name = "hostfn.state_iterator_next";
         let args = [machine::Value::I64(0)];
-        add_benchmark(name, args, n, false)
+        add_benchmark_with_trie_size(name, args, n, false)
     }
 
     for n in [0, 2, 10, 20, 50, 100, 10000] {
         let name = "hostfn.write_output";
         let args = [machine::Value::I64(0)];
-        add_benchmark(name, args, n, true)
+        add_benchmark_with_trie_size(name, args, n, true)
     }
 
-    // Benchmarks where the state consists of a single entry with a short key, and
-    // the size of the value of that entry is varied.
-    let mut add_benchmark_vary_value_size = |name: &str, args: [_; 1], n: usize, nrg: u64| {
+    // Add benchmark where the state consists of a single entry with value of length n.
+    let mut add_benchmark_with_value_size = |name: &str, args: [_; 1], n: usize, nrg: u64| {
         let key = vec![17u8; 1];
         let inputs = vec![(key.clone(), vec![0u8; n])];
         let artifact = &artifact;
@@ -272,48 +269,62 @@ pub fn criterion_benchmark(c: &mut Criterion) {
         };
         let receive_ctx = &receive_ctx;
         let args = &args[..];
-        let start_energy = InterpreterEnergy::new(nrg * 1000);
+        let mut remaining_energy = InterpreterEnergy::new(nrg * 1000);
         group.throughput(criterion::Throughput::Elements(nrg));
         group.bench_function(
             format!("{} value size n = {}", name, n),
             move |b: &mut criterion::Bencher| {
                 b.iter_batched(
                     mk_data,
-                    |(mut mutable_state, _, parameters)| {
-                        let mut backing_store = Loader { inner: Vec::new() };
-                        let inner = mutable_state.get_inner(&mut backing_store);
-                        let state = InstanceState::new(backing_store, inner);
-                        let mut host = ReceiveHost::<_, Vec<u8>, _, _> {
-                            energy: start_energy,
-                            stateless: StateLessReceiveHost {
-                                activation_frames: MAX_ACTIVATION_FRAMES,
-                                logs: v0::Logs::new(),
-                                receive_ctx,
-                                return_value: Vec::new(),
-                                parameters,
-                                params: ReceiveParams::new_p5(),
-                            },
-                            state,
-                            trace: (),
-                        };
-                        let r = artifact.run(&mut host, name, args, CopyMeteringEnabled::True);
-                        let enery_spend = start_energy.energy.saturating_sub(host.energy.energy);
-                        println!("enery_spend: {}", enery_spend);
+                    |(mutable_state, _, parameters)| {
+                        loop {
+                            // The benchmarked function may modify the state, so make a fresh
+                            // copy for each call.
+                            let mut mutable_state = mutable_state.clone();
 
-                        // .expect_err("Execution should fail due to out of energy.");
-                        // Should fail due to out of energy.
-                        // assert!(
-                        //     r.downcast_ref::<concordium_smart_contract_engine::OutOfEnergy>()
-                        //         .is_some(),
-                        //     "Execution did not fail due to out of energy: {}.",
-                        //     r
-                        // );
-                        let params = std::mem::take(&mut host.stateless.parameters);
-                        // it is not ideal to drop the host here since it might contain iterators and
-                        // entries which do take a bit of time to drop.
-                        drop(host);
+                            let mut backing_store = Loader { inner: Vec::new() };
+                            let inner = mutable_state.get_inner(&mut backing_store);
+                            let state = InstanceState::new(backing_store, inner);
+
+                            let mut host = ReceiveHost::<_, Vec<u8>, _, _> {
+                                energy: remaining_energy,
+                                stateless: StateLessReceiveHost {
+                                    activation_frames: MAX_ACTIVATION_FRAMES,
+                                    logs: v0::Logs::new(),
+                                    receive_ctx,
+                                    return_value: Vec::new(),
+                                    parameters: parameters.clone(),
+                                    params: ReceiveParams::new_p5(),
+                                },
+                                state,
+                                trace: (),
+                            };
+                            let res = artifact
+                                .run(&mut host, name, args, CopyMeteringEnabled::True);
+
+                            match res {
+                                Ok(_) => {
+                                    remaining_energy = host.energy;
+
+                                    // Call again
+                                    continue
+                                },
+                                Err(err) => {
+                                    // Should fail due to out of energy if it fails.
+                                    assert!(
+                                        err.downcast_ref::<concordium_smart_contract_engine::OutOfEnergy>()
+                                            .is_some(),
+                                        "Execution did not fail due to out of energy: {}.",
+                                        err
+                                    );
+
+                                    break;
+                                }
+                            }
+                        }
+
                         // return the state so that its drop is not counted in the benchmark.
-                        (mutable_state, params)
+                        mutable_state
                     },
                     if n <= 1000 {
                         BatchSize::SmallInput
@@ -323,21 +334,19 @@ pub fn criterion_benchmark(c: &mut Criterion) {
                 )
             },
         );
-        // restore the default throughput for subsequent benchmarks.
-        group.throughput(criterion::Throughput::Elements(nrg));
     };
 
     for n in [0, 100, 10_000, 100_000] {
         let name = "hostfn.state_entry_size";
         let args = [machine::Value::I64(0)];
-        add_benchmark_vary_value_size(name, args, n, 10_000);
+        add_benchmark_with_value_size(name, args, n, 10_000);
     }
 
     // for n in [0, 100, 10_000, 100_000, 30_000_000] {
-    for n in [ 30_000_000] {
+    for n in [30_000_000] {
         let name = "hostfn.state_entry_resize";
         let args = [machine::Value::I64(n as i64)];
-        add_benchmark_vary_value_size(name, args, n, 10_000);
+        add_benchmark_with_value_size(name, args, n, 10_000);
     }
 
     let mut add_invoke_benchmark = |name: &'static str, params: Vec<u8>, name_ext| {
@@ -356,6 +365,11 @@ pub fn criterion_benchmark(c: &mut Criterion) {
         } else {
             name.to_string()
         };
+        let nrg = 1000;
+        let start_energy = InterpreterEnergy::new(nrg * 1000);
+        // The throughput is meant to correspond to 1NRG. The reported throughput should
+        // be around 1M elements per second.
+        group.throughput(criterion::Throughput::Elements(nrg));
         group.bench_function(bench_name, move |b: &mut criterion::Bencher| {
             b.iter_batched(
                 mk_data,
@@ -459,6 +473,11 @@ pub fn criterion_benchmark(c: &mut Criterion) {
         } else {
             name.to_string()
         };
+        let nrg = 1000;
+        let start_energy = InterpreterEnergy::new(nrg * 1000);
+        // The throughput is meant to correspond to 1NRG. The reported throughput should
+        // be around 1M elements per second.
+        group.throughput(criterion::Throughput::Elements(nrg));
         group.bench_function(bench_name, move |b: &mut criterion::Bencher| {
             b.iter_batched(
                 mk_data,
