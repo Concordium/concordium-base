@@ -94,7 +94,7 @@ pub(crate) trait TraversalCounter {
 pub trait AllocCounter<V> {
     type Err: std::fmt::Debug;
     /// Charge for allocating the given extra number of bytes.
-    fn allocate(&mut self, data: &V) -> Result<(), Self::Err>;
+    fn allocate(&mut self, bytes: u64) -> Result<(), Self::Err>;
 }
 
 /// A [counter](TraversalCounter) that does not count anything, and always
@@ -118,7 +118,7 @@ impl<V> AllocCounter<V> for EmptyCounter {
     type Err = NoError;
 
     #[inline(always)]
-    fn allocate(&mut self, _data: &V) -> Result<(), Self::Err> {
+    fn allocate(&mut self, _bytes: u64) -> Result<(), Self::Err> {
         Ok(())
     }
 }

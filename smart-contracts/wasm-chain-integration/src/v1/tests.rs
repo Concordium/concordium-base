@@ -560,7 +560,7 @@ fn test_size_and_read_of_invalid_entry() -> anyhow::Result<()> {
 /// 3. Resize the entry.
 /// 4. That the size after resizing is as expected.
 fn prop_entry_write_resizing() {
-    let prop = |inputs: Vec<(Vec<u8>, trie::Value)>| -> anyhow::Result<()> {
+    let prop = |inputs: Vec<(Vec<u8>, trie::Value, trie::Value)>| -> anyhow::Result<()> {
         let mut loader = trie::Loader {
             inner: Vec::<u8>::new(),
         };
@@ -568,7 +568,8 @@ fn prop_entry_write_resizing() {
         let inner = m_state.get_inner(&mut loader);
         let mut state = InstanceState::new(loader, inner);
         let mut energy = crate::InterpreterEnergy::from(u64::MAX);
-        for (k, v) in &inputs {
+        for (k, v, new_v) in &inputs {
+            let new_size = new_v.len();
             let entry = state
                 .create_entry(k)
                 .context(format!("The entry should've been created {:?}", k))?
@@ -593,9 +594,34 @@ fn prop_entry_write_resizing() {
             );
             let mut energy_supplied = crate::InterpreterEnergy::new(u64::MAX);
             let resize_status = state
-                .entry_resize(&mut energy_supplied, entry, (v.len() * k.len()) as u32)
+                .entry_resize(&mut energy_supplied, entry, new_size as u32)
                 .context("Rezising failed")?;
             ensure!(resize_status == 1, "Entry should have been resized.");
+
+            let actual_new_size = state.entry_size(entry).context("Get size failed")?;
+            ensure!(actual_new_size as usize == new_size, "Entry size");
+
+            let mut actual_bytes = vec![0u8; new_size];
+            let read = state
+                .entry_read(entry, &mut actual_bytes, 0)
+                .context(format!("Reading entry failed {:?}", k))?;
+            ensure!(
+                read as usize == new_size,
+                "Read should return the new size {:?}, got {:?}.",
+                new_size,
+                read
+            );
+            let preserved = v.len().min(new_size);
+            ensure!(
+                actual_bytes[..preserved] == v[..preserved],
+                "Entry bytes for key {:?} changed by resize.",
+                k
+            );
+            ensure!(
+                actual_bytes[preserved..].iter().all(|b| *b == 0),
+                "Bytes added by resize for key {:?} should be zero.",
+                k
+            );
         }
         Ok(())
     };

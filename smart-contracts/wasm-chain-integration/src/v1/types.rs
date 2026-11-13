@@ -961,8 +961,8 @@ impl trie::AllocCounter<trie::Value> for InterpreterEnergy {
     type Err = anyhow::Error;
 
     #[inline(always)]
-    fn allocate(&mut self, data: &trie::Value) -> Result<(), Self::Err> {
-        self.tick_energy(constants::additional_entry_size_cost(data.len() as u64))
+    fn allocate(&mut self, bytes: u64) -> Result<(), Self::Err> {
+        self.tick_energy(constants::additional_entry_size_cost(bytes))
     }
 }
 
@@ -1345,7 +1345,7 @@ impl<'a, BackingStore: trie::BackingStoreLoad> InstanceState<'a, BackingStore> {
             if let Some(v) = self.state_trie.get_mut(
                 entry,
                 &mut self.backing_store,
-                &mut ResizeAllocateCounter { new_size, energy },
+                energy, // todo ar changed from resize counter
             )? {
                 let existing_len = v.len();
                 if new_size > existing_len as u64 {
@@ -1368,34 +1368,36 @@ impl<'a, BackingStore: trie::BackingStoreLoad> InstanceState<'a, BackingStore> {
     }
 }
 
-/// A helper structure that is used to charge appropriately for
-/// [InstanceState::entry_resize] function. It charges differently based on
-/// whether we are adding new state or not. In the latter case it only charges
-/// based on the size of the new state. In particular the intention is that
-/// truncating (e.g., resizing to 0) will as a result be cheap.
-/// Note that this **is only safe** in connection with using
-/// [Vec::shrink_to_fit] inside [InstanceState::entry_resize]. We must not
-/// retain excess memory.
-struct ResizeAllocateCounter<'a> {
-    new_size: u64,
-    energy: &'a mut InterpreterEnergy,
-}
+// todo ar
 
-impl trie::AllocCounter<trie::Value> for ResizeAllocateCounter<'_> {
-    type Err = anyhow::Error;
-
-    #[inline]
-    // Charge if the entry must be copied to a new one. Charge only for the smaller
-    // of the sizes. If the size will be increased then the extra is charged by
-    // [InstanceState::entry_resize] function.
-    fn allocate(&mut self, data: &trie::Value) -> Result<(), Self::Err> {
-        let existing_size = data.len() as u64;
-        if self.new_size > existing_size {
-            self.energy
-                .tick_energy(constants::additional_entry_size_cost(existing_size))
-        } else {
-            self.energy
-                .tick_energy(constants::additional_entry_size_cost(self.new_size))
-        }
-    }
-}
+// /// A helper structure that is used to charge appropriately for
+// /// [InstanceState::entry_resize] function. It charges differently based on
+// /// whether we are adding new state or not. In the latter case it only charges
+// /// based on the size of the new state. In particular the intention is that
+// /// truncating (e.g., resizing to 0) will as a result be cheap.
+// /// Note that this **is only safe** in connection with using
+// /// [Vec::shrink_to_fit] inside [InstanceState::entry_resize]. We must not
+// /// retain excess memory.
+// struct ResizeAllocateCounter<'a> {
+//     new_size: u64,
+//     energy: &'a mut InterpreterEnergy,
+// }
+//
+// impl trie::AllocCounter<trie::Value> for ResizeAllocateCounter<'_> {
+//     type Err = anyhow::Error;
+//
+//     #[inline]
+//     // Charge if the entry must be copied to a new one. Charge only for the smaller
+//     // of the sizes. If the size will be increased then the extra is charged by
+//     // [InstanceState::entry_resize] function.
+//     fn allocate(&mut self, data: &trie::Value) -> Result<(), Self::Err> {
+//         let existing_size = data.len() as u64;
+//         if self.new_size > existing_size {
+//             self.energy
+//                 .tick_energy(constants::additional_entry_size_cost(existing_size))
+//         } else {
+//             self.energy
+//                 .tick_energy(constants::additional_entry_size_cost(self.new_size))
+//         }
+//     }
+// }
