@@ -2219,7 +2219,7 @@ impl MutableTrie {
     /// mutable. The counter is invoked in case a copy of the entry must be made
     /// and gives the caller the ability to terminate if too much data must
     /// be copied.
-    pub(crate) fn get_mut<A: AllocCounter<Vec<u8>>>(
+    pub(crate) fn get_mut<A: AllocCounter>(
         &mut self,
         entry: EntryId,
         loader: &mut impl BackingStoreLoad,
@@ -2264,13 +2264,13 @@ impl MutableTrie {
     ///   of bytes in difference between the current size and `resize_to` must be allocated
     ///
     /// The given `counter` is called before possible the allocation.
-    pub(crate) fn get_mut_resized<A: AllocCounter<Vec<u8>>>(
+    pub(crate) fn get_mut_resized<A: AllocCounter>(
         &mut self,
         entry: EntryId,
         loader: &mut impl BackingStoreLoad,
         counter: &mut A,
-        resize_to: usize,
-    ) -> Result<Option<&mut Vec<u8>>, A::Err> {
+        resize_to: u64,
+    ) -> Result<LoadResult<Option<&mut Vec<u8>>>, A::Err> {
         let values = &mut self.values;
         let borrowed_entries = &mut self.borrowed_values;
         let entries = &mut self.entries;
@@ -2280,12 +2280,15 @@ impl MutableTrie {
                 entry_idx,
             } => {
                 let value_idx = values.len();
-                counter.allocate(resize_to as u64)?;
-                let mut value = vec![0; resize_to];
+                counter.allocate(resize_to)?;
+                let mut value = vec![0; resize_to as usize];
                 if borrowed {
-                    borrowed_entries[entry_idx]
+                    if let Err(err) = borrowed_entries[entry_idx]
                         .borrow()
-                        .read_range(loader, &mut value, 0).unwrap(); // todo ar
+                        .read_range(loader, &mut value, 0)
+                    {
+                        return Ok(Err(err));
+                    };
                 } else {
                     copy_range(&values[entry_idx], &mut value, 0);
                 };
@@ -2293,21 +2296,21 @@ impl MutableTrie {
                 self.entries[entry] = Entry::Mutable {
                     entry_idx: value_idx,
                 };
-                Ok(values.last_mut())
+                Ok(Ok(values.last_mut()))
             }
             Entry::Mutable { entry_idx } => {
                 let mut value = values.get_mut(entry_idx);
                 if let Some(value) = value.as_mut() {
-                    if resize_to > value.len() {
-                        counter.allocate((resize_to - value.len()) as u64)?;
+                    if resize_to > value.len() as u64 {
+                        counter.allocate(resize_to - value.len() as u64)?;
                     }
-                    value.resize(resize_to, 0);
+                    value.resize(resize_to as usize, 0);
                     value.shrink_to_fit();
                 };
 
-                Ok(value)
+                Ok(Ok(value))
             }
-            Entry::Deleted => Ok(None),
+            Entry::Deleted => Ok(Ok(None)),
         }
     }
 

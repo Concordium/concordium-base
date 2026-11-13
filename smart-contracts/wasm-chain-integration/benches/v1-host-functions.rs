@@ -5,6 +5,7 @@
 //! relevant operations. Note that often there are other concerns than just
 //! execution time when assigning costs, so benchmarks here should generally
 //! only ensure that a sufficiently low upper bound is there.
+
 use concordium_contracts_common::{
     Address, Amount, ChainMetadata, ContractAddress, OwnedEntrypointName, Timestamp,
 };
@@ -26,8 +27,9 @@ use concordium_wasm::{
     validate::{self, ValidationConfig},
     CostConfigurationV1,
 };
-use criterion::{black_box, criterion_group, criterion_main, BatchSize, Criterion};
+use criterion::{criterion_group, criterion_main, BatchSize, Criterion};
 use sha2::Digest;
+use std::hint::black_box;
 use std::time::Duration;
 
 static CONTRACT_BYTES_HOST_FUNCTIONS: &[u8] = include_bytes!("./code/v1/host-functions.wasm");
@@ -284,7 +286,7 @@ pub fn criterion_benchmark(c: &mut Criterion) {
             move |b: &mut criterion::Bencher| {
                 b.iter_batched(
                     mk_data,
-                    |(mut mutable_state, backing_store, parameters)| {
+                    |( mutable_state, backing_store, parameters)| {
                         let mut remaining_energy = start_energy;
                         loop {
                             // The benchmarked function may modify the state, so make a fresh
@@ -361,7 +363,7 @@ pub fn criterion_benchmark(c: &mut Criterion) {
         add_benchmark_with_value_size(name, args, n, 1000);
     }
 
-    for n in [0,  10_000, 1_000_000, 10_000_000, 30_000_000] {
+    for n in [0, 10_000, 1_000_000, 10_000_000, 30_000_000] {
         let name = "hostfn.state_entry_resize";
         let args = [machine::Value::I64(n as i64)];
         add_benchmark_with_value_size(name, args, n, 100);

@@ -91,7 +91,7 @@ pub(crate) trait TraversalCounter {
 }
 
 /// A trait that supports counting new memory allocations in the tree.
-pub trait AllocCounter<V> {
+pub trait AllocCounter {
     type Err: std::fmt::Debug;
     /// Charge for allocating the given extra number of bytes.
     fn allocate(&mut self, bytes: u64) -> Result<(), Self::Err>;
@@ -114,7 +114,7 @@ impl TraversalCounter for EmptyCounter {
     }
 }
 
-impl<V> AllocCounter<V> for EmptyCounter {
+impl AllocCounter for EmptyCounter {
     type Err = NoError;
 
     #[inline(always)]
