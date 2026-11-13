@@ -2236,7 +2236,7 @@ impl MutableTrie {
                 let value_idx = values.len();
                 if borrowed {
                     let data = borrowed_entries[entry_idx].borrow().get_copy(loader);
-                    counter.allocate(data.len() as u64)?; // todo charging after allocation
+                    counter.allocate(data.len() as u64)?;
                     values.push(data);
                 } else {
                     let data = {
