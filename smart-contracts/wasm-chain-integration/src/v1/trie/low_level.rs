@@ -2257,13 +2257,11 @@ impl MutableTrie {
     }
 
     /// Get a mutable reference to an entry while at the same time
-    /// resizing the entry to the size `resize_to`. This allocates memory for the entry if
+    /// resizing the entry to the size `resize_to`. This allocates memory for the entry if,
     ///
     /// * the entry was read-only, in which case `resize_to` bytes must be allocated
-    /// * the entry was mutable, but of size less than `resize_to`, in which case the number
-    ///   of bytes in difference between the current size and `resize_to` must be allocated
-    ///
-    /// The given `counter` is called before possible the allocation.
+    /// * the entry was mutable, but of size less than `resize_to`, in which case `resize_to`
+    ///   minus the current size must be allocated
     pub(crate) fn get_mut_resized<A: AllocCounter>(
         &mut self,
         entry: EntryId,

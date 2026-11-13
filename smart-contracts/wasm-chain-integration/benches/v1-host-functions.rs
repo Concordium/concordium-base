@@ -288,6 +288,9 @@ pub fn criterion_benchmark(c: &mut Criterion) {
                     mk_data,
                     |( mutable_state, backing_store, parameters)| {
                         let mut remaining_energy = start_energy;
+                        // Optimally the called WASM function should loop over calling the measured
+                        // host function. If this is not possible, because the state is modified
+                        // by the host function, we loop here.
                         loop {
                             // The benchmarked function may modify the state, so make a fresh
                             // copy for each call.
@@ -296,14 +299,6 @@ pub fn criterion_benchmark(c: &mut Criterion) {
                             let mut backing_store = Loader::new(&backing_store.inner);
                             let inner = mutable_state.get_inner(&mut backing_store);
                             let state = InstanceState::new(backing_store, inner);
-
-
-                            // println!("state: {:#?}", state);
-
-
-                            // println!("state root: {:#?}", inner.root);
-                            // println!("i: {}", i);
-                            // i += 1;
 
                             let mut host = ReceiveHost::<_, Vec<u8>, _, _> {
                                 energy: remaining_energy,
@@ -324,8 +319,6 @@ pub fn criterion_benchmark(c: &mut Criterion) {
                             match res {
                                 Ok(_) => {
                                     remaining_energy = host.energy;
-
-                                    // println!("state after: {:#?}", host.state);
 
                                     // Call again
                                     continue
@@ -366,6 +359,9 @@ pub fn criterion_benchmark(c: &mut Criterion) {
     for n in [0, 10_000, 1_000_000, 10_000_000, 30_000_000] {
         let name = "hostfn.state_entry_resize";
         let args = [machine::Value::I64(n as i64)];
+        // Use only energy 100 since there is a lot of overhead in this benchmark.
+        // This is because we need to loop over multiple WASM calls in the benchmark, each with a new state,
+        // and cannot loop inside the WASM.
         add_benchmark_with_value_size(name, args, n, 100);
     }
 
