@@ -2219,7 +2219,7 @@ impl MutableTrie {
     /// mutable. The counter is invoked in case a copy of the entry must be made
     /// and gives the caller the ability to terminate if too much data must
     /// be copied.
-    pub(crate) fn get_mut<A: AllocCounter<Vec<u8>>>(
+    pub(crate) fn get_mut<A: AllocCounter>(
         &mut self,
         entry: EntryId,
         loader: &mut impl BackingStoreLoad,
@@ -2236,12 +2236,12 @@ impl MutableTrie {
                 let value_idx = values.len();
                 if borrowed {
                     let data = borrowed_entries[entry_idx].borrow().get_copy(loader);
-                    counter.allocate(&data)?;
+                    counter.allocate(data.len() as u64)?;
                     values.push(data);
                 } else {
                     let data = {
                         let data = &values[entry_idx];
-                        counter.allocate(data)?;
+                        counter.allocate(data.len() as u64)?;
                         data.clone()
                     };
                     values.push(data);
@@ -2253,6 +2253,62 @@ impl MutableTrie {
             }
             Entry::Mutable { entry_idx } => Ok(values.get_mut(entry_idx)),
             Entry::Deleted => Ok(None),
+        }
+    }
+
+    /// Get a mutable reference to an entry while at the same time
+    /// resizing the entry to the size `resize_to`. This allocates memory for the entry if,
+    ///
+    /// * the entry was read-only, in which case `resize_to` bytes must be allocated
+    /// * the entry was mutable, but of size less than `resize_to`, in which case `resize_to`
+    ///   minus the current size must be allocated
+    pub(crate) fn get_mut_resized<A: AllocCounter>(
+        &mut self,
+        entry: EntryId,
+        loader: &mut impl BackingStoreLoad,
+        counter: &mut A,
+        resize_to: u64,
+    ) -> Result<LoadResult<Option<&mut Vec<u8>>>, A::Err> {
+        let values = &mut self.values;
+        let borrowed_entries = &mut self.borrowed_values;
+        let entries = &mut self.entries;
+        match entries[entry] {
+            Entry::ReadOnly {
+                borrowed,
+                entry_idx,
+            } => {
+                let value_idx = values.len();
+                counter.allocate(resize_to)?;
+                let mut value = vec![0; resize_to as usize];
+                if borrowed {
+                    if let Err(err) = borrowed_entries[entry_idx]
+                        .borrow()
+                        .read_range(loader, &mut value, 0)
+                    {
+                        return Ok(Err(err));
+                    };
+                } else {
+                    copy_range(&values[entry_idx], &mut value, 0);
+                };
+                values.push(value);
+                self.entries[entry] = Entry::Mutable {
+                    entry_idx: value_idx,
+                };
+                Ok(Ok(values.last_mut()))
+            }
+            Entry::Mutable { entry_idx } => {
+                let mut value = values.get_mut(entry_idx);
+                if let Some(value) = value.as_mut() {
+                    if resize_to > value.len() as u64 {
+                        counter.allocate(resize_to - value.len() as u64)?;
+                    }
+                    value.resize(resize_to as usize, 0);
+                    value.shrink_to_fit();
+                };
+
+                Ok(Ok(value))
+            }
+            Entry::Deleted => Ok(Ok(None)),
         }
     }
 

@@ -5,6 +5,7 @@
 //! relevant operations. Note that often there are other concerns than just
 //! execution time when assigning costs, so benchmarks here should generally
 //! only ensure that a sufficiently low upper bound is there.
+
 use concordium_contracts_common::{
     Address, Amount, ChainMetadata, ContractAddress, OwnedEntrypointName, Timestamp,
 };
@@ -26,15 +27,19 @@ use concordium_wasm::{
     validate::{self, ValidationConfig},
     CostConfigurationV1,
 };
-use criterion::{black_box, criterion_group, criterion_main, BatchSize, Criterion};
+use criterion::{criterion_group, criterion_main, BatchSize, Criterion};
 use sha2::Digest;
+use std::hint::black_box;
 use std::time::Duration;
-use log::info;
 
 static CONTRACT_BYTES_HOST_FUNCTIONS: &[u8] = include_bytes!("./code/v1/host-functions.wasm");
 
 /// Construct the initial state for the benchmark from given key-value pairs.
-fn mk_state<A: AsRef<[u8]>, B: Clone>(inputs: &[(A, B)]) -> (MutableState, Loader<Vec<u8>>)
+/// If `on_disk` is true, the returned state is stored on disk and not in memory.
+fn mk_state<A: AsRef<[u8]>, B: Clone>(
+    inputs: &[(A, B)],
+    on_disk: bool,
+) -> (MutableState, Loader<Vec<u8>>)
 where
     Vec<u8>: From<B>,
 {
@@ -44,7 +49,11 @@ where
         node.insert(&mut loader, k.as_ref(), trie::Value::from(v.clone()))
             .expect("No locks, so cannot fail.");
     }
-    if let Some(trie) = node.freeze(&mut loader, &mut EmptyCollector) {
+    if let Some(mut trie) = node.freeze(&mut loader, &mut EmptyCollector) {
+        if on_disk {
+            // Will store and change to OnDisk references
+            trie.store_update(&mut loader.inner).unwrap();
+        }
         (PersistentState::from(trie).thaw(), loader)
     } else {
         (PersistentState::Empty.thaw(), loader)
@@ -115,7 +124,7 @@ pub fn criterion_benchmark(c: &mut Criterion) {
         let artifact = &artifact;
         let params = &params;
         let mk_data = || {
-            let (a, b) = mk_state(&inputs);
+            let (a, b) = mk_state(&inputs, false);
             (a, b, vec![params.clone()])
         };
         let receive_ctx = &receive_ctx;
@@ -265,7 +274,7 @@ pub fn criterion_benchmark(c: &mut Criterion) {
         let artifact = &artifact;
         let key = &key;
         let mk_data = || {
-            let (a, b) = mk_state(&inputs);
+            let (a, b) = mk_state(&inputs, true);
             (a, b, vec![key.clone()])
         };
         let receive_ctx = &receive_ctx;
@@ -277,25 +286,19 @@ pub fn criterion_benchmark(c: &mut Criterion) {
             move |b: &mut criterion::Bencher| {
                 b.iter_batched(
                     mk_data,
-                    |(mut mutable_state, _, parameters)| {
-                        let mut i = 0;
+                    |( mutable_state, backing_store, parameters)| {
                         let mut remaining_energy = start_energy;
+                        // Optimally the called WASM function should loop over calling the measured
+                        // host function. If this is not possible, because the state is modified
+                        // by the host function, we loop here.
                         loop {
                             // The benchmarked function may modify the state, so make a fresh
                             // copy for each call.
                             let mut mutable_state = mutable_state.clone();
 
-                            let mut backing_store = Loader { inner: Vec::new() };
-
-// todo ar change to load from store
+                            let mut backing_store = Loader::new(&backing_store.inner);
                             let inner = mutable_state.get_inner(&mut backing_store);
                             let state = InstanceState::new(backing_store, inner);
-
-
-                            // println!("state: {:#?}", state);
-                            // println!("state root: {:#?}", inner.root);
-                            // println!("i: {}", i);
-                            // i += 1;
 
                             let mut host = ReceiveHost::<_, Vec<u8>, _, _> {
                                 energy: remaining_energy,
@@ -316,8 +319,6 @@ pub fn criterion_benchmark(c: &mut Criterion) {
                             match res {
                                 Ok(_) => {
                                     remaining_energy = host.energy;
-
-                                    // println!("state after: {:#?}", host.state);
 
                                     // Call again
                                     continue
@@ -355,9 +356,12 @@ pub fn criterion_benchmark(c: &mut Criterion) {
         add_benchmark_with_value_size(name, args, n, 1000);
     }
 
-    for n in [0, 100, 10_000, 100_000, 1000_000, 10_000_000, 100_000_000] {
+    for n in [0, 10_000, 1_000_000, 10_000_000, 30_000_000] {
         let name = "hostfn.state_entry_resize";
         let args = [machine::Value::I64(n as i64)];
+        // Use only energy 100 since there is a lot of overhead in this benchmark.
+        // This is because we need to loop over multiple WASM calls in the benchmark, each with a new state,
+        // and cannot loop inside the WASM.
         add_benchmark_with_value_size(name, args, n, 100);
     }
 
@@ -367,7 +371,7 @@ pub fn criterion_benchmark(c: &mut Criterion) {
         let artifact = &artifact;
         let params = &params;
         let mk_data = || {
-            let (a, b) = mk_state(&inputs);
+            let (a, b) = mk_state(&inputs, false);
             (a, b, vec![params.clone()])
         };
         let receive_ctx = &receive_ctx;
@@ -475,7 +479,7 @@ pub fn criterion_benchmark(c: &mut Criterion) {
         let artifact = &artifact;
         let params = &params;
         let mk_data = || {
-            let (a, b) = mk_state(&inputs);
+            let (a, b) = mk_state(&inputs, false);
             (a, b, vec![params.clone()])
         };
         let receive_ctx = &receive_ctx;
