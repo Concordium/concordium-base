@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- The `state_entry_resize` host function has been reimplemented to not read the full existing entry
+  if we resize the entry to a smaller size. It will only read the contents up to the new size. The new implementation
+  reflects that the energy paid for the operation does not depend on the existing size, but only the new size (this is unchanged).
 - On-chain smart contract execution sets `CopyMeteringEnabled` on `Machine::run` to `True`
   to guard against malicious smart contracts that executes
   an unreasonable number of copy operations.
