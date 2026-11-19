@@ -5,6 +5,7 @@
 //! relevant operations. Note that often there are other concerns than just
 //! execution time when assigning costs, so benchmarks here should generally
 //! only ensure that a sufficiently low upper bound is there.
+
 use concordium_contracts_common::{
     Address, Amount, ChainMetadata, ContractAddress, OwnedEntrypointName, Timestamp,
 };
@@ -26,24 +27,33 @@ use concordium_wasm::{
     validate::{self, ValidationConfig},
     CostConfigurationV1,
 };
-use criterion::{black_box, criterion_group, criterion_main, BatchSize, Criterion};
+use criterion::{criterion_group, criterion_main, BatchSize, Criterion};
 use sha2::Digest;
+use std::hint::black_box;
 use std::time::Duration;
 
 static CONTRACT_BYTES_HOST_FUNCTIONS: &[u8] = include_bytes!("./code/v1/host-functions.wasm");
 
 /// Construct the initial state for the benchmark from given key-value pairs.
-fn mk_state<A: AsRef<[u8]>, B: Copy>(inputs: &[(A, B)]) -> (MutableState, Loader<Vec<u8>>)
+/// If `on_disk` is true, the returned state is stored on disk and not in memory.
+fn mk_state<A: AsRef<[u8]>, B: Clone>(
+    inputs: &[(A, B)],
+    on_disk: bool,
+) -> (MutableState, Loader<Vec<u8>>)
 where
     Vec<u8>: From<B>,
 {
     let mut node = MutableTrie::empty();
     let mut loader = Loader { inner: Vec::new() };
     for (k, v) in inputs {
-        node.insert(&mut loader, k.as_ref(), trie::Value::from(*v))
+        node.insert(&mut loader, k.as_ref(), trie::Value::from(v.clone()))
             .expect("No locks, so cannot fail.");
     }
-    if let Some(trie) = node.freeze(&mut loader, &mut EmptyCollector) {
+    if let Some(mut trie) = node.freeze(&mut loader, &mut EmptyCollector) {
+        if on_disk {
+            // Will store and change to OnDisk references
+            trie.store_update(&mut loader.inner).unwrap();
+        }
         (PersistentState::from(trie).thaw(), loader)
     } else {
         (PersistentState::Empty.thaw(), loader)
@@ -56,15 +66,7 @@ where
 pub fn criterion_benchmark(c: &mut Criterion) {
     let mut group = c.benchmark_group("v1 host functions");
 
-    let nrg = 1000;
-
-    let start_energy = InterpreterEnergy::new(nrg * 1000);
-
-    // the throughput is meant to correspond to 1NRG. The reported throughput should
-    // be around 1M elements per second.
-    group
-        .measurement_time(Duration::from_secs(10))
-        .throughput(criterion::Throughput::Elements(nrg));
+    group.measurement_time(Duration::from_secs(10));
 
     let skeleton = parse::parse_skeleton(black_box(CONTRACT_BYTES_HOST_FUNCTIONS)).unwrap();
     let module = {
@@ -105,7 +107,8 @@ pub fn criterion_benchmark(c: &mut Criterion) {
         entrypoint: OwnedEntrypointName::new_unchecked("entrypoint".into()),
     };
 
-    let mut add_benchmark = |name: &str, args: [_; 1], n, empty_state: bool| {
+    // Add benchmark where the state consists of n entries.
+    let mut add_benchmark_with_trie_size = |name: &str, args: [_; 1], n, empty_state: bool| {
         let params = vec![17u8; n];
         let inputs = if empty_state {
             Vec::new()
@@ -121,13 +124,18 @@ pub fn criterion_benchmark(c: &mut Criterion) {
         let artifact = &artifact;
         let params = &params;
         let mk_data = || {
-            let (a, b) = mk_state(&inputs);
+            let (a, b) = mk_state(&inputs, false);
             (a, b, vec![params.clone()])
         };
         let receive_ctx = &receive_ctx;
         let args = &args[..];
+        let nrg = 1000;
+        let start_energy = InterpreterEnergy::new(nrg * 1000);
+        // The throughput is meant to correspond to 1NRG. The reported throughput should
+        // be around 1M elements per second.
+        group.throughput(criterion::Throughput::Elements(nrg));
         group.bench_function(
-            format!("{} n = {}", name, n),
+            format!("{} trie size = {}", name, n),
             move |b: &mut criterion::Bencher| {
                 b.iter_batched(
                     mk_data,
@@ -178,85 +186,183 @@ pub fn criterion_benchmark(c: &mut Criterion) {
     for n in [0, 2, 10, 20, 40, 50, 100, 1000] {
         let name = "hostfn.state_create_entry";
         let args = [machine::Value::I64(0)];
-        add_benchmark(name, args, n, false);
+        add_benchmark_with_trie_size(name, args, n, false);
     }
 
     for n in [0, 2, 10, 20, 50, 100, 1000] {
         let name = "hostfn.state_lookup_entry";
         let args = [machine::Value::I64(0)];
-        add_benchmark(name, args, n, false);
+        add_benchmark_with_trie_size(name, args, n, false);
     }
 
     for n in [0, 2, 10, 20, 50, 100, 1000] {
         let name = "hostfn.state_entry_size";
         let args = [machine::Value::I64(0)];
-        add_benchmark(name, args, n, false);
+        add_benchmark_with_trie_size(name, args, n, false);
     }
 
     for n in [0, 2, 10, 20, 50, 100, 1000] {
         let name = "hostfn.state_entry_read";
         let args = [machine::Value::I64(n as i64)];
-        add_benchmark(name, args, n, false);
+        add_benchmark_with_trie_size(name, args, n, false);
     }
 
     for n in [0, 2, 10, 20, 50, 100, 1000, 10000] {
         let name = "hostfn.state_entry_write";
         let args = [machine::Value::I64(n as i64)];
-        add_benchmark(name, args, n, false)
+        add_benchmark_with_trie_size(name, args, n, false)
     }
 
     for n in [0, 2, 10, 20, 50, 100, 1000, 10000] {
         let name = "hostfn.state_delete_entry";
         let args = [machine::Value::I64(n as i64)];
-        add_benchmark(name, args, n, false)
+        add_benchmark_with_trie_size(name, args, n, false)
     }
 
     for n in [0, 2, 10, 20, 50, 100, 1000, 10000] {
         let name = "hostfn.state_delete_entry_nonexistent";
         let args = [machine::Value::I64(n as i64)];
-        add_benchmark(name, args, n, false);
+        add_benchmark_with_trie_size(name, args, n, false);
     }
 
     for n in [0, 2, 10, 20, 50, 100, 1000, 10000] {
         let name = "hostfn.state_iterate_prefix";
         let args = [machine::Value::I64(0)];
-        add_benchmark(name, args, n, false);
+        add_benchmark_with_trie_size(name, args, n, false);
     }
 
     for n in [0, 2, 10, 20, 50, 100, 1000, 10000] {
         let name = "hostfn.state_delete_prefix";
         let args = [machine::Value::I64(0)];
-        add_benchmark(name, args, n, false);
+        add_benchmark_with_trie_size(name, args, n, false);
     }
 
     for n in [0, 2, 10, 20, 50, 100, 1000, 10000] {
         let name = "hostfn.state_iterator_key_size";
         let args = [machine::Value::I64(0)];
-        add_benchmark(name, args, n, false)
+        add_benchmark_with_trie_size(name, args, n, false)
     }
 
     for n in [0, 2, 10, 20, 50, 100, 1000, 10000] {
         let name = "hostfn.state_iterator_key_read";
         let args = [machine::Value::I64(0)];
-        add_benchmark(name, args, n, false);
+        add_benchmark_with_trie_size(name, args, n, false);
     }
 
     for n in [0, 2, 10, 20, 50, 100, 1000, 10000] {
         let name = "hostfn.state_iterator_delete";
         let args = [machine::Value::I64(0)];
-        add_benchmark(name, args, n, false)
+        add_benchmark_with_trie_size(name, args, n, false)
     }
 
     for n in [0, 2, 10, 20, 50, 100, 10000] {
         let name = "hostfn.state_iterator_next";
         let args = [machine::Value::I64(0)];
-        add_benchmark(name, args, n, false)
+        add_benchmark_with_trie_size(name, args, n, false)
     }
 
     for n in [0, 2, 10, 20, 50, 100, 10000] {
         let name = "hostfn.write_output";
         let args = [machine::Value::I64(0)];
-        add_benchmark(name, args, n, true)
+        add_benchmark_with_trie_size(name, args, n, true)
+    }
+
+    // Add benchmark where the state consists of a single entry with value of length n.
+    let mut add_benchmark_with_value_size = |name: &str, args: [_; 1], n: usize, nrg: u64| {
+        let key = vec![17u8; 1];
+        let inputs = vec![(key.clone(), vec![0u8; n])];
+        let artifact = &artifact;
+        let key = &key;
+        let mk_data = || {
+            let (a, b) = mk_state(&inputs, true);
+            (a, b, vec![key.clone()])
+        };
+        let receive_ctx = &receive_ctx;
+        let args = &args[..];
+        let start_energy = InterpreterEnergy::new(nrg * 1000);
+        group.throughput(criterion::Throughput::Elements(nrg));
+        group.bench_function(
+            format!("{} value size = {}", name, n),
+            move |b: &mut criterion::Bencher| {
+                b.iter_batched(
+                    mk_data,
+                    |( mutable_state, backing_store, parameters)| {
+                        let mut remaining_energy = start_energy;
+                        // Optimally the called WASM function should loop over calling the measured
+                        // host function. If this is not possible, because the state is modified
+                        // by the host function, we loop here.
+                        loop {
+                            // The benchmarked function may modify the state, so make a fresh
+                            // copy for each call.
+                            let mut mutable_state = mutable_state.clone();
+
+                            let mut backing_store = Loader::new(&backing_store.inner);
+                            let inner = mutable_state.get_inner(&mut backing_store);
+                            let state = InstanceState::new(backing_store, inner);
+
+                            let mut host = ReceiveHost::<_, Vec<u8>, _, _> {
+                                energy: remaining_energy,
+                                stateless: StateLessReceiveHost {
+                                    activation_frames: MAX_ACTIVATION_FRAMES,
+                                    logs: v0::Logs::new(),
+                                    receive_ctx,
+                                    return_value: Vec::new(),
+                                    parameters: parameters.clone(),
+                                    params: ReceiveParams::new_p5(),
+                                },
+                                state,
+                                trace: (),
+                            };
+                            let res = artifact
+                                .run(&mut host, name, args, CopyMeteringEnabled::True);
+
+                            match res {
+                                Ok(_) => {
+                                    remaining_energy = host.energy;
+
+                                    // Call again
+                                    continue
+                                },
+                                Err(err) => {
+                                    // Should fail due to out of energy if it fails.
+                                    assert!(
+                                        err.downcast_ref::<concordium_smart_contract_engine::OutOfEnergy>()
+                                            .is_some(),
+                                        "Execution did not fail due to out of energy: {}.",
+                                        err
+                                    );
+
+                                    break;
+                                }
+                            }
+                        }
+
+                        // return the state so that its drop is not counted in the benchmark.
+                        mutable_state
+                    },
+                    if n <= 1000 {
+                        BatchSize::SmallInput
+                    } else {
+                        BatchSize::LargeInput
+                    },
+                )
+            },
+        );
+    };
+
+    for n in [0, 100, 10_000, 100_000] {
+        let name = "hostfn.state_entry_size";
+        let args = [machine::Value::I64(0)];
+        add_benchmark_with_value_size(name, args, n, 1000);
+    }
+
+    for n in [0, 10_000, 1_000_000, 10_000_000, 30_000_000] {
+        let name = "hostfn.state_entry_resize";
+        let args = [machine::Value::I64(n as i64)];
+        // Use only energy 100 since there is a lot of overhead in this benchmark.
+        // This is because we need to loop over multiple WASM calls in the benchmark, each with a new state,
+        // and cannot loop inside the WASM.
+        add_benchmark_with_value_size(name, args, n, 100);
     }
 
     let mut add_invoke_benchmark = |name: &'static str, params: Vec<u8>, name_ext| {
@@ -265,7 +371,7 @@ pub fn criterion_benchmark(c: &mut Criterion) {
         let artifact = &artifact;
         let params = &params;
         let mk_data = || {
-            let (a, b) = mk_state(&inputs);
+            let (a, b) = mk_state(&inputs, false);
             (a, b, vec![params.clone()])
         };
         let receive_ctx = &receive_ctx;
@@ -275,6 +381,11 @@ pub fn criterion_benchmark(c: &mut Criterion) {
         } else {
             name.to_string()
         };
+        let nrg = 1000;
+        let start_energy = InterpreterEnergy::new(nrg * 1000);
+        // The throughput is meant to correspond to 1NRG. The reported throughput should
+        // be around 1M elements per second.
+        group.throughput(criterion::Throughput::Elements(nrg));
         group.bench_function(bench_name, move |b: &mut criterion::Bencher| {
             b.iter_batched(
                 mk_data,
@@ -368,7 +479,7 @@ pub fn criterion_benchmark(c: &mut Criterion) {
         let artifact = &artifact;
         let params = &params;
         let mk_data = || {
-            let (a, b) = mk_state(&inputs);
+            let (a, b) = mk_state(&inputs, false);
             (a, b, vec![params.clone()])
         };
         let receive_ctx = &receive_ctx;
@@ -378,6 +489,11 @@ pub fn criterion_benchmark(c: &mut Criterion) {
         } else {
             name.to_string()
         };
+        let nrg = 1000;
+        let start_energy = InterpreterEnergy::new(nrg * 1000);
+        // The throughput is meant to correspond to 1NRG. The reported throughput should
+        // be around 1M elements per second.
+        group.throughput(criterion::Throughput::Elements(nrg));
         group.bench_function(bench_name, move |b: &mut criterion::Bencher| {
             b.iter_batched(
                 mk_data,
