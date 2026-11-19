@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## unreleased
+
+- The V1 FFI functions `call_receive_v1` and `resume_receive_v1` now output the WASM linear memory retained during interrupts
+  via a `size_t` mutable pointer passed to the functions.
+
 ## concordium-smart-contract-engine 7.0.0 (2026-10-09)
 
 - On-chain smart contract execution sets `CopyMeteringEnabled` on `Machine::run` to `True`
