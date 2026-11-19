@@ -553,55 +553,159 @@ fn test_size_and_read_of_invalid_entry() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// The state of the entries before they are
+/// resized.
+#[derive(Clone, Copy, Debug)]
+enum EntryStateBeforeResize {
+    /// The entries are mutable in the current generation.
+    Mutable,
+    /// A new generation is started, such that the entries are read-only and
+    /// owned by the previous generation.
+    ReadOnly,
+    /// The state is persisted to the backing store.
+    Persisted,
+}
+
+impl Arbitrary for EntryStateBeforeResize {
+    fn arbitrary(g: &mut Gen) -> Self {
+        *g.choose(&[Self::Mutable, Self::ReadOnly, Self::Persisted])
+            .expect("The slice is not empty.")
+    }
+}
+
 #[test]
 /// This test performs the following tasks:
 /// 1. Creates entries.
 /// 2. Write to the entry.
-/// 3. Resize the entry.
-/// 4. That the size after resizing is as expected.
+/// 3. Bring the entries into the given [EntryStateBeforeResize].
+/// 4. Resize the entry.
+/// 5. That the size and contents after resizing is as expected.
 fn prop_entry_write_resizing() {
-    let prop = |inputs: Vec<(Vec<u8>, trie::Value)>| -> anyhow::Result<()> {
-        let mut loader = trie::Loader {
-            inner: Vec::<u8>::new(),
-        };
+    let prop = |inputs: Vec<(Vec<u8>, trie::Value, trie::Value)>,
+                entry_state: EntryStateBeforeResize|
+     -> anyhow::Result<()> {
         let mut m_state = MutableState::initial_state();
+        {
+            let mut loader = trie::Loader {
+                inner: Vec::<u8>::new(),
+            };
+            let inner = m_state.get_inner(&mut loader);
+            let mut state = InstanceState::new(loader, inner);
+            let mut energy = crate::InterpreterEnergy::from(u64::MAX);
+            for (k, v, _) in &inputs {
+                let entry = state
+                    .create_entry(k)
+                    .context(format!("The entry should've been created {:?}", k))?
+                    .convert()
+                    .context("Entry should be valid")?;
+
+                let written = state
+                    .entry_write(&mut energy, entry, v, 0)
+                    .context(format!("Writing to entry failed {:?}", k))?;
+                ensure!(
+                    written as usize == v.len(),
+                    "Write should return the correct length written"
+                );
+
+                let entry_size = state.entry_size(entry)?;
+                ensure!(
+                    entry_size as usize == v.len(),
+                    "Entry size {:?} for key {:?} not correct expected {:?}.",
+                    entry_size,
+                    k,
+                    v.len()
+                );
+            }
+        }
+
+        let (mut m_state, mut loader) = match entry_state {
+            EntryStateBeforeResize::Mutable => (
+                m_state,
+                trie::Loader {
+                    inner: Vec::<u8>::new(),
+                },
+            ),
+            EntryStateBeforeResize::ReadOnly => {
+                let mut loader = trie::Loader {
+                    inner: Vec::<u8>::new(),
+                };
+                (m_state.make_fresh_generation(&mut loader), loader)
+            }
+            // Freeze the state, store it in the backing store and load it again.
+            EntryStateBeforeResize::Persisted => {
+                let mut loader = trie::Loader {
+                    inner: Vec::<u8>::new(),
+                };
+                let mut persistent = m_state.freeze(&mut loader, &mut trie::EmptyCollector);
+                let mut backing_store = Vec::new();
+                let root = persistent
+                    .store_update(&mut backing_store)
+                    .context("Storing the state failed")?;
+                let mut loader = trie::Loader {
+                    inner: backing_store,
+                };
+                let persistent = <trie::PersistentState as trie::Loadable>::load_from_location(
+                    &mut loader,
+                    root,
+                )
+                .context("Loading the state failed")?;
+                (persistent.thaw(), loader)
+            }
+        };
+
         let inner = m_state.get_inner(&mut loader);
         let mut state = InstanceState::new(loader, inner);
-        let mut energy = crate::InterpreterEnergy::from(u64::MAX);
-        for (k, v) in &inputs {
+
+        // Later inputs with the same key overwrite earlier ones.
+        let expected = inputs
+            .iter()
+            .map(|(k, v, new_v)| (k, (v, new_v)))
+            .collect::<std::collections::BTreeMap<_, _>>();
+        for (k, (v, new_v)) in expected {
+            let new_size = new_v.len();
             let entry = state
-                .create_entry(k)
-                .context(format!("The entry should've been created {:?}", k))?
+                .lookup_entry(k)
                 .convert()
-                .context("Entry should be valid")?;
+                .context(format!("The entry should exist {:?}", k))?;
 
-            let written = state
-                .entry_write(&mut energy, entry, v, 0)
-                .context(format!("Writing to entry failed {:?}", k))?;
-            ensure!(
-                written as usize == v.len(),
-                "Write should return the correct length written"
-            );
-
-            let entry_size = state.entry_size(entry)?;
-            ensure!(
-                entry_size as usize == v.len(),
-                "Entry size {:?} for key {:?} not correct expected {:?}.",
-                entry_size,
-                k,
-                v.len()
-            );
+            // Resize the entry
             let mut energy_supplied = crate::InterpreterEnergy::new(u64::MAX);
             let resize_status = state
-                .entry_resize(&mut energy_supplied, entry, (v.len() * k.len()) as u32)
+                .entry_resize(&mut energy_supplied, entry, new_size as u32)
                 .context("Rezising failed")?;
             ensure!(resize_status == 1, "Entry should have been resized.");
+
+            // Check size and contents of the resized entry
+            let actual_new_size = state.entry_size(entry).context("Get size failed")?;
+            ensure!(actual_new_size as usize == new_size, "Entry size");
+
+            let mut actual_bytes = vec![0u8; new_size];
+            let read = state
+                .entry_read(entry, &mut actual_bytes, 0)
+                .context(format!("Reading entry failed {:?}", k))?;
+            ensure!(
+                read as usize == new_size,
+                "Read should return the new size {:?}, got {:?}.",
+                new_size,
+                read
+            );
+            let preserved = v.len().min(new_size);
+            ensure!(
+                actual_bytes[..preserved] == v[..preserved],
+                "Entry bytes for key {:?} changed by resize.",
+                k
+            );
+            ensure!(
+                actual_bytes[preserved..].iter().all(|b| *b == 0),
+                "Bytes added by resize for key {:?} should be zero.",
+                k
+            );
         }
         Ok(())
     };
     QuickCheck::new()
         .tests(NUM_TESTS)
-        .quickcheck(prop as fn(Vec<_>) -> anyhow::Result<()>);
+        .quickcheck(prop as fn(Vec<_>, EntryStateBeforeResize) -> anyhow::Result<()>);
 }
 
 #[test]
