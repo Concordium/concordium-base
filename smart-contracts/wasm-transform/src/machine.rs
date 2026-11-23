@@ -144,6 +144,11 @@ impl RunConfig {
         let v: StackValue = f.into();
         self.locals_vec[self.locals_base + self.return_value_loc] = v;
     }
+
+    /// WASM linear memory size in bytes
+    pub fn memory_size(&self) -> usize {
+        self.memory.len()
+    }
 }
 
 #[derive(Debug)]
