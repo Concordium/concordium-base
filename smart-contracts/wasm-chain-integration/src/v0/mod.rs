@@ -1052,11 +1052,6 @@ pub struct InitInvocation<'a> {
     pub energy: InterpreterEnergy,
 }
 
-/// For V0 contracts, we enable copy metering from P10 (to avoid having to test a full catchup from genesis).
-/// Copy metering is only enabled if it is also supported by the protocol version, see the
-/// `enable_copy_metering` argument of [`invoke_init`] and [`invoke_receive`].
-const P10_SLOT_TIME_MAINNET: u64 = 1773136816915;
-
 /// Invokes an init-function from a given artifact.
 ///
 /// `enable_copy_metering` indicates whether runtime copy metering is supported in the
@@ -1242,13 +1237,6 @@ pub fn invoke_receive<C: RunnableCode, Ctx: HasReceiveContext>(
     limit_logs_and_return_values: bool,
     copy_metering_enabled: CopyMeteringEnabled,
 ) -> ExecResult<ReceiveResult> {
-    let copy_metering_enabled =
-        if receive_ctx.metadata().slot_time()?.millis >= P10_SLOT_TIME_MAINNET {
-            copy_metering_enabled
-        } else {
-            CopyMeteringEnabled::False
-        };
-
     let mut host = ReceiveHost {
         energy: receive_invocation.energy,
         activation_frames: constants::MAX_ACTIVATION_FRAMES,

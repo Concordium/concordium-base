@@ -1050,15 +1050,15 @@ supportsContractInspectionQueries = \case
 -- instructions.
 applyCopyMetering :: SProtocolVersion pv -> Bool
 applyCopyMetering = \case
-    SP1 -> True
-    SP2 -> True
-    SP3 -> True
-    SP4 -> True
-    SP5 -> True
-    SP6 -> True
-    SP7 -> True
-    SP8 -> True
-    SP9 -> True
+    SP1 -> False
+    SP2 -> False
+    SP3 -> False
+    SP4 -> False
+    SP5 -> False
+    SP6 -> False
+    SP7 -> False
+    SP8 -> False
+    SP9 -> False
     SP10 -> True
     SP11 -> False
 
