@@ -1045,8 +1045,8 @@ supportsContractInspectionQueries = \case
     SP10 -> True
     SP11 -> True
 
--- | Whether to apply runtime copy instruction metering. This was a temporary solution
--- before the cost configuration was changed on P11 to charge non-zero cost for local set/tee WASM
+-- | Whether to apply runtime copy instruction metering. This was a temporary solution used to "hotfix" P10
+-- before the cost configuration could be changed on P11 to charge non-zero cost for local set/tee WASM
 -- instructions.
 applyCopyMetering :: SProtocolVersion pv -> Bool
 applyCopyMetering = \case
