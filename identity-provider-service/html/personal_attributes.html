@@ -1,0 +1,159 @@
+<div class="field">
+  <label for="firstName">First name</label
+  ><input
+    type="text"
+    id="firstName"
+    name="firstName"
+    aria-describedby="firstName-hint"
+  /><span class="helper" id="firstName-hint">The person’s given name.</span>
+</div>
+<div class="field">
+  <label for="lastName">Last name</label
+  ><input
+    type="text"
+    id="lastName"
+    name="lastName"
+    aria-describedby="lastName-hint"
+  /><span class="helper" id="lastName-hint">The person’s family name.</span>
+</div>
+<div class="field">
+  <label for="sex">Sex</label
+  ><select id="sex" name="sex" aria-describedby="sex-hint">
+    <option value="">Select sex</option>
+    <option value="0">Not known</option>
+    <option value="1">Male</option>
+    <option value="2">Female</option>
+    <option value="9">Not applicable</option></select
+  ><span class="helper" id="sex-hint">The person’s recorded sex.</span>
+</div>
+<div class="field">
+  <label for="dob">Date of birth</label
+  ><input
+    type="text"
+    id="dob"
+    name="dob"
+    data-date
+    pattern="[0-9]{8}"
+    inputmode="numeric"
+    placeholder="YYYYMMDD"
+    aria-describedby="dob-hint"
+  /><span class="helper" id="dob-hint">The person’s date of birth.</span>
+</div>
+<div class="field">
+  <label for="countryOfResidence">Country of residence</label
+  ><select
+    id="countryOfResidence"
+    name="countryOfResidence"
+    data-country
+    aria-describedby="countryOfResidence-hint"
+  >
+    <option value="">Select a country</option>
+    $country_options$</select
+  ><span class="helper" id="countryOfResidence-hint"
+    >The country where the person lives.</span
+  >
+</div>
+<div class="field">
+  <label for="nationality">Nationality</label
+  ><select
+    id="nationality"
+    name="nationality"
+    data-country
+    aria-describedby="nationality-hint"
+  >
+    <option value="">Select a country</option>
+    $country_options$</select
+  ><span class="helper" id="nationality-hint"
+    >The country where the person is a citizen.</span
+  >
+</div>
+<div class="field">
+  <label for="idDocType">Identity document type</label
+  ><select id="idDocType" name="idDocType" aria-describedby="idDocType-hint">
+    <option value="">Select identity document type</option>
+    <option value="0">Not applicable</option>
+    <option value="1">Passport</option>
+    <option value="2">National ID card</option>
+    <option value="3">Driving licence</option>
+    <option value="4">Immigration card</option></select
+  ><span class="helper" id="idDocType-hint"
+    >The type of document used to identify the person.</span
+  >
+</div>
+<div class="field">
+  <label for="idDocNo">Identity document number</label
+  ><input
+    type="text"
+    id="idDocNo"
+    name="idDocNo"
+    aria-describedby="idDocNo-hint"
+  /><span class="helper" id="idDocNo-hint"
+    >The number on the identity document.</span
+  >
+</div>
+<div class="field">
+  <label for="idDocIssuer">Identity document issuer</label
+  ><select
+    id="idDocIssuer"
+    name="idDocIssuer"
+    data-country
+    aria-describedby="idDocIssuer-hint"
+  >
+    <option value="">Select a country</option>
+    $country_options$</select
+  ><span class="helper" id="idDocIssuer-hint"
+    >The country that issued the identity document.</span
+  >
+</div>
+<div class="field">
+  <label for="idDocIssuedAt">Document issue date</label
+  ><input
+    type="text"
+    id="idDocIssuedAt"
+    name="idDocIssuedAt"
+    data-date
+    pattern="[0-9]{8}"
+    inputmode="numeric"
+    placeholder="YYYYMMDD"
+    aria-describedby="idDocIssuedAt-hint"
+  /><span class="helper" id="idDocIssuedAt-hint"
+    >The date the identity document was issued.</span
+  >
+</div>
+<div class="field">
+  <label for="idDocExpiresAt">Document expiry date</label
+  ><input
+    type="text"
+    id="idDocExpiresAt"
+    name="idDocExpiresAt"
+    data-date
+    pattern="[0-9]{8}"
+    inputmode="numeric"
+    placeholder="YYYYMMDD"
+    aria-describedby="idDocExpiresAt-hint"
+  /><span class="helper" id="idDocExpiresAt-hint"
+    >The date the identity document becomes invalid.</span
+  >
+</div>
+<div class="field">
+  <label for="nationalIdNo">National ID number</label
+  ><input
+    type="text"
+    id="nationalIdNo"
+    name="nationalIdNo"
+    aria-describedby="nationalIdNo-hint"
+  /><span class="helper" id="nationalIdNo-hint"
+    >The person’s national identification number.</span
+  >
+</div>
+<div class="field">
+  <label for="taxIdNo">Tax ID number</label
+  ><input
+    type="text"
+    id="taxIdNo"
+    name="taxIdNo"
+    aria-describedby="taxIdNo-hint"
+  /><span class="helper" id="taxIdNo-hint"
+    >The person’s tax identification number.</span
+  >
+</div>

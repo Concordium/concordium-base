@@ -1,4 +1,5 @@
 ## Unreleased
+
 - Added `UpdatePayload::MaxLockDuration`, `UpdateType::UpdateMaxLockDuration`, and P11 token-parameters authorization wire support.
 - BREAKING: `Payload::TokenUpdate::payload` now has type `TokenUpdatePayload` instead of `TokenOperationsPayload`.
   Wrap existing single-token payloads in `TokenUpdatePayload::Scoped`. Scoped wire encoding is unchanged and remains valid from protocol version 9 onward;
@@ -60,6 +61,29 @@
 
 - Introduce protocol version 11 variant `ProtocolVersion::P11`.
 - The flag `serde_deprecated` now guards `serde::Serialize` and `serde::Deserialize` implemetations on the following types. The implementations will eventually be removed.
+
+- Concordium DIDs can identify the network by the prefix of its genesis block hash, e.g.
+  `did:ccd:4221332d34e1694168c2a0c0b3fd0f27:idp:0`, matching the reference part of `ccd:<prefix>` chain IDs.
+  This works for any chain, including ones without a well-known name.
+  - Added `web3id::did::GenesisHashPrefix` (with `TESTNET`/`MAINNET` constants and `from_genesis_hash`) and the
+    `web3id::did::Network::Genesis` variant, plus `Network::genesis_hash_prefix` and `Network::same_chain`.
+  - `Network` is now `#[non_exhaustive]`. Code outside this crate that matches on `Network` variant by variant
+    (`Testnet`/`Mainnet`) must add a wildcard arm (`_ => …`) to compile. Code that only passes `Network` values
+    around or compares them is unaffected.
+  - Equality, ordering and hashing of `Network` compare the chain it refers to, so
+    `Network::Testnet == Network::Genesis(GenesisHashPrefix::TESTNET)`, and network checks during verification
+    accept either form for the same chain. For `Testnet` and `Mainnet` on their own this behaves exactly as
+    before.
+  - Existing serializations are unchanged: `testnet`/`mainnet` keep their string, JSON and binary
+    (tags `0`/`1`) forms. The genesis form is serialized as its 32 lowercase hex characters, or as tag `2`
+    followed by the 16 prefix bytes.
+  - The DID parser now rejects a malformed genesis prefix (for example the wrong length or uppercase hex)
+    instead of treating it as a missing network.
+
+## 11.0.0 (2026-10-09)
+
+- Set minimum supported Rust version to 1.85.
+- The flag `serde_deprecated` now guards `serde::Serialize` and `serde::Deserialize` implementations on the following types. The implementations will eventually be removed.
   - `protocol_level_tokens::token_metadata_url::MetadataUrl`
   - `protocol_level_tokens::token_amount::TokenAmount`
   - `protocol_level_tokens::token_amount::TokenAmountJson`
@@ -138,6 +162,14 @@
 - In V1 identity based verifiable presentations, it has been changed such that the same attribute 
   can be used both in set membership and range proofs, and at the same time being revealed. It was already possible
   for account credentials.
+- The first component of a `ps_sig::Signature` can no longer be the identity of `G1`. Such a signature satisfies
+  the verification equation for any message, and makes the proofs of knowledge of a signature satisfiable
+  without knowing a signature. Consequently:
+  - The components of `ps_sig::Signature` are no longer public. Implemented `Signature::try_new` to construct
+    a signature, and `Signature::a` and `Signature::b` to access its components.
+  - Deserialization of `ps_sig::Signature`, and thereby of `ps_sig::BlindedSignature`, now fails if the first
+    component is the identity of `G1`. The serialization format is unchanged.
+- Fixes a bug where `verify_cdi` accepts credentials with an empty AR map.
 
 - Serialization derive macros `common::Serial` and consequently `common::Serialize` now panic when trying to serialize
   containers with a size exceeding their max bound.
