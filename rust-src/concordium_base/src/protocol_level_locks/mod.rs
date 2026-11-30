@@ -1,9 +1,4 @@
-//! Types for creating protocol-level locks and reading their configurations.
-//!
-//! [`LockCreateConfig`] is the externally keyed creation input. [`LockConfig`]
-//! is the flat versioned output with effective roles, including holder funding.
-//! Both preserve metadata as opaque bytes and follow application-selected
-//! unknown-field decoding options.
+//! Shared protocol-level lock types.
 
 mod lock_config;
 mod lock_config_simple_v0;
