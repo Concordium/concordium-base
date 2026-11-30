@@ -1677,10 +1677,6 @@ pub struct InitInvocation<'a> {
 }
 
 /// Invokes an init-function from a given artifact
-///
-/// `enable_copy_metering` indicates whether runtime copy metering is supported in the
-/// protocol version. It is not supported from P11, where the cost of copies is
-/// accounted for by the cost configuration instead.
 pub fn invoke_init<BackingStore: BackingStoreLoad, R: RunnableCode, A: DebugInfo>(
     artifact: impl Borrow<Artifact<ProcessedImports, R>>,
     init_ctx: impl v0::HasInitContext,

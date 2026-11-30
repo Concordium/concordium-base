@@ -1053,10 +1053,6 @@ pub struct InitInvocation<'a> {
 }
 
 /// Invokes an init-function from a given artifact.
-///
-/// `enable_copy_metering` indicates whether runtime copy metering is supported in the
-/// protocol version. It is not supported from P11, where the cost of copies is
-/// accounted for by the cost configuration instead.
 pub fn invoke_init<C: RunnableCode, Ctx: HasInitContext>(
     artifact: &Artifact<ProcessedImports, C>,
     init_ctx: Ctx,
@@ -1224,10 +1220,6 @@ pub struct ReceiveInvocation<'a> {
 }
 
 /// Invokes a receive-function from a given artifact
-///
-/// `enable_copy_metering` indicates whether runtime copy metering is supported in the
-/// protocol version. It is not supported from P11, where the cost of copies is
-/// accounted for by the cost configuration instead.
 pub fn invoke_receive<C: RunnableCode, Ctx: HasReceiveContext>(
     artifact: &Artifact<ProcessedImports, C>,
     receive_ctx: Ctx,
