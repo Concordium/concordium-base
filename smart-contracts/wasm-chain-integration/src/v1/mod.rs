@@ -2162,19 +2162,8 @@ impl ReceiveParams {
         }
     }
 
-    /// Parameters that are in effect in protocol versions 7 to 10.
+    /// Parameters that are in effect in protocol version 7 and up.
     pub fn new_p7() -> Self {
-        Self {
-            max_parameter_size: u16::MAX.into(),
-            limit_logs_and_return_values: false,
-            support_queries: true,
-            support_account_signature_checks: true,
-            support_contract_inspection_queries: true,
-        }
-    }
-
-    /// Parameters that are in effect in protocol version 11 and up.
-    pub fn new_p11() -> Self {
         Self {
             max_parameter_size: u16::MAX.into(),
             limit_logs_and_return_values: false,
