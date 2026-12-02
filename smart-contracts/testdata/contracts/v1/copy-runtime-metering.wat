@@ -10,7 +10,7 @@
 
   ;; Receive
 
-  (func (export "copy_metering.loop_copy_10") (param i64) (result i32)
+  (func (export "copy_metering.loop_local_set") (param i64) (result i32)
     (local i64 i32)
     (loop $loop
       (local.set 1 (i64.const 123))
