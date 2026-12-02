@@ -1060,7 +1060,7 @@ applyCopyMetering = \case
     SP8 -> False
     SP9 -> False
     SP10 -> True
-    SP11 -> False
+    SP11 -> True
 
 -- | Whether the protocol version supports encrypting balances and sending encrypted transfers.
 --  (Disabled in 'P7' and onwards.)
