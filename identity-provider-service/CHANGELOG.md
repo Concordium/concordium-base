@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.1
+
+- Validate required personal attributes and require an identity document number or a national ID number in the form.
+- Require company legal name, legal country, and business number; validate optional LEIs against ISO 17442 format and checksum rules.
+- Enforce the 31 UTF-8 byte attribute limit in the forms and submit whitespace-only optional attributes as empty.
+- Clarify optional fields with placeholders for text inputs and labels for dropdowns and dates.
+- Generate company names within the byte limit and personal first names conventionally associated with the generated sex.
+- Add client-side validation and random-value regression tests. Backend validation is unchanged.
+
 ## 0.8.0
 
 - Redesign the test identity form with Concordium branding, responsive layouts, and guidance on test identity issuance.
