@@ -47,6 +47,17 @@ test("personal fields start empty and the five mandatory attributes are required
   assert.equal(form.querySelectorAll('[data-section="identity"] .fields [name][required]').length, 5);
 });
 
+test("company name, country and business number are required, while LEI is optional", () => {
+  const { form, controls } = setup(true);
+  for (const name of ["legalName", "legalCountry", "businessNumber"]) {
+    assert.equal(controls[name].value, "", name);
+    assert.equal(controls[name].required, true, name);
+    assert.equal(controls[name].getAttribute("placeholder"), null, name);
+  }
+  assert.equal(controls.lei.required, false);
+  assert.equal(form.querySelectorAll('[data-section="identity"] .fields [name][required]').length, 3);
+});
+
 test("missing or whitespace-only required personal attributes block submission", () => {
   const { controls, input, randomize, submit } = setup();
   for (const name of ["firstName", "lastName", "dob", "idDocType", "countryOfResidence"]) {
@@ -68,7 +79,7 @@ test("optional empty text inputs have placeholders, not default values", () => {
     const controls = form.querySelectorAll(
       '[data-section="identity"] input[type="text"]:not([required])',
     );
-    assert.equal(controls.length, 3);
+    assert.equal(controls.length, company ? 2 : 3);
     for (const control of controls) {
       assert.equal(control.placeholder, "Optional", control.name);
       assert.equal(control.value, "", control.name);
@@ -174,10 +185,16 @@ test("company rules and byte checks remain composed", () => {
   input("legalName", "Test Company");
   input("businessNumber", "");
   input("lei", ` ${validLei.toLowerCase()} `);
-  assert.equal(submit(), true, "an LEI alone is sufficient");
+  assert.equal(submit(), false, "an LEI does not replace the required business number");
   assert.equal(controls.lei.value, validLei, "LEIs are trimmed and uppercased");
+  input("businessNumber", "   ");
+  assert.equal(submit(), false, "a whitespace-only business number is missing even with a valid LEI");
+  input("businessNumber", "B-1234");
+  assert.equal(submit(), true);
   input("lei", "");
-  assert.equal(submit(), false);
+  assert.equal(submit(), true, "LEI is optional when the mandatory attributes are present");
+  input("businessNumber", "");
+  assert.equal(submit(), false, "business number is required without an LEI too");
   input("businessNumber", "a".repeat(32));
   assert.equal(submit(), false);
   input("businessNumber", "B-1234");

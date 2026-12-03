@@ -88,12 +88,11 @@
     const lei = form.elements.lei;
     name.setCustomValidity(name.value.trim() ? "" : "Enter the legal name.");
     business.setCustomValidity(
-      business.value.trim() || lei.value.trim()
-        ? ""
-        : "Enter a business number or an LEI.",
+      business.value.trim() ? "" : "Enter the business number.",
     );
     const value = lei.value.trim().toUpperCase();
     let valid = !value;
+    // ISO 17442 reserves positions 5 and 6 as zero and uses a MOD 97-10 checksum.
     if (/^[A-Z0-9]{4}00[A-Z0-9]{12}[0-9]{2}$/.test(value)) {
       let remainder = 0;
       for (const char of value) {
