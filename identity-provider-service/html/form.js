@@ -42,6 +42,9 @@
     form.querySelectorAll("[data-date]").forEach((control) => {
       event.formData.set(control.name, control.value.replaceAll("-", ""));
     });
+    for (const control of attributes) {
+      if (!control.value.trim()) event.formData.set(control.name, "");
+    }
     if (company) {
       for (const name of [
         "legalName",
@@ -104,6 +107,34 @@
     }
     lei.setCustomValidity(valid ? "" : "Enter a valid LEI.");
   }
+  const attributes = [
+    ...form.querySelectorAll('[data-section="identity"] > .fields [name]'),
+  ];
+  const encoder = new TextEncoder();
+  function validateAttributes() {
+    // Recompute all rules together so fixing one error cannot clear another.
+    attributes.forEach((control) => control.setCustomValidity(""));
+    validateCompany();
+    if (!company) {
+      const documentNumber = form.elements.idDocNo;
+      const nationalNumber = form.elements.nationalIdNo;
+      if (!documentNumber.value.trim() && !nationalNumber.value.trim()) {
+        for (const control of [documentNumber, nationalNumber]) {
+          control.setCustomValidity(
+            "Enter an identity document number or a national ID number.",
+          );
+        }
+      }
+    }
+    for (const control of attributes) {
+      if (control.validity.customError) continue;
+      if (control.required && !control.value.trim()) {
+        control.setCustomValidity("Enter a value for this required field.");
+      } else if (control.value.trim() && encoder.encode(control.value).length > 31) {
+        control.setCustomValidity("Use at most 31 UTF-8 bytes for this attribute.");
+      }
+    }
+  }
   function showError(control) {
     const error = document.getElementById(`${control.id}-error`);
     if (!error) return;
@@ -124,7 +155,7 @@
     form.elements.lei.value = form.elements.lei.value.toUpperCase();
   }
   form.addEventListener("input", () => {
-    validateCompany();
+    validateAttributes();
     form.querySelectorAll("[aria-invalid]").forEach(showError);
   });
   form.addEventListener("focusout", (event) => {
@@ -134,7 +165,7 @@
       )
     ) {
       normalizeCompany();
-      validateCompany();
+      validateAttributes();
       showError(event.target);
     }
   });
@@ -173,16 +204,23 @@
       "AU",
     ]);
     const suffix = digits();
+    // Conventional associations for fictional test data, not name restrictions.
+    const namesBySex = {
+      "1": ["Soren", "Ravi", "Erik", "Lars"],
+      "2": ["Mira", "Anika", "Elin", "Leona"],
+    };
+    const sex = pick(["0", "1", "2", "9"]);
+    const firstNames = namesBySex[sex] || Object.values(namesBySex).flat();
     const values = company
       ? {
-          legalName: `${pick(["Fjordhaven", "Birchmere", "Skovdal", "Alderwick"])} Test ${pick(["Trading", "Logistics", "Research", "Manufacturing"])} ${suffix}`,
+          legalName: `${pick(["Fjordhaven", "Birchmere", "Skovdal", "Alderwick"])} ${pick(["Trading", "Logistics", "Research", "Mfg"])} ${suffix}`,
           legalCountry: country,
           businessNumber: `TEST-BIZ-${suffix}`,
           lei: randomLei(),
           registrationAuth: `Fictional Test Registry ${suffix}`,
         }
       : {
-          firstName: pick(["Mira", "Anika", "Soren", "Elin", "Ravi", "Leona"]),
+          firstName: pick(firstNames),
           lastName: pick([
             "Lindholm",
             "Berglund",
@@ -191,7 +229,7 @@
             "Solberg",
             "Aalto",
           ]),
-          sex: pick(["0", "1", "2", "9"]),
+          sex,
           dob: `${year - 20 - Math.floor(Math.random() * 50)}-${month}-${day}`,
           countryOfResidence: country,
           nationality: country,
@@ -205,7 +243,7 @@
         };
     for (const [name, value] of Object.entries(values))
       form.elements[name].value = value;
-    validateCompany();
+    validateAttributes();
     form.querySelectorAll("[aria-invalid]").forEach(showError);
   });
   document.querySelector(".attribute-tools").hidden = false;
@@ -214,7 +252,7 @@
   form.addEventListener("submit", (event) => {
     syncExpiry();
     normalizeCompany();
-    validateCompany();
+    validateAttributes();
     const controls = [...form.querySelectorAll("input,select")];
     controls.forEach(showError);
     const invalid = controls.find((control) => !control.validity.valid);

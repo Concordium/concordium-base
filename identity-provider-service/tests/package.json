@@ -1,0 +1,10 @@
+{
+  "name": "identity-verifier-form-tests",
+  "private": true,
+  "scripts": {
+    "test": "node --test form.test.cjs"
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0"
+  }
+}
