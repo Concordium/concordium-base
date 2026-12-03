@@ -33,6 +33,7 @@
     type="text"
     id="businessNumber"
     name="businessNumber"
+    placeholder="Optional"
     aria-describedby="businessNumber-hint businessNumber-error"
   /><span class="helper" id="businessNumber-hint"
     >The company’s business registration number. Enter this number, an LEI, or
@@ -46,6 +47,7 @@
     type="text"
     id="lei"
     name="lei"
+    placeholder="Optional"
     aria-describedby="lei-hint lei-error"
   /><span class="helper" id="lei-hint"
     >The company’s identifier for financial transactions. Optional if you enter
@@ -54,11 +56,12 @@
   <p class="error" id="lei-error" hidden></p>
 </div>
 <div class="field wide">
-  <label for="registrationAuth">Registration authority (optional)</label
+  <label for="registrationAuth">Registration authority</label
   ><input
     type="text"
     id="registrationAuth"
     name="registrationAuth"
+    placeholder="Optional"
     aria-describedby="registrationAuth-hint"
   /><span class="helper" id="registrationAuth-hint"
     >The authority that registered the company.</span

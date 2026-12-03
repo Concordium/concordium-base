@@ -4,6 +4,7 @@
     type="text"
     id="firstName"
     name="firstName"
+    required
     aria-describedby="firstName-hint"
   /><span class="helper" id="firstName-hint">The person’s given name.</span>
 </div>
@@ -13,11 +14,12 @@
     type="text"
     id="lastName"
     name="lastName"
+    required
     aria-describedby="lastName-hint"
   /><span class="helper" id="lastName-hint">The person’s family name.</span>
 </div>
 <div class="field">
-  <label for="sex">Sex</label
+  <label for="sex">Sex (optional)</label
   ><select id="sex" name="sex" aria-describedby="sex-hint">
     <option value="">Select sex</option>
     <option value="0">Not known</option>
@@ -32,6 +34,7 @@
     type="text"
     id="dob"
     name="dob"
+    required
     data-date
     pattern="[0-9]{8}"
     inputmode="numeric"
@@ -44,6 +47,7 @@
   ><select
     id="countryOfResidence"
     name="countryOfResidence"
+    required
     data-country
     aria-describedby="countryOfResidence-hint"
   >
@@ -54,7 +58,7 @@
   >
 </div>
 <div class="field">
-  <label for="nationality">Nationality</label
+  <label for="nationality">Nationality (optional)</label
   ><select
     id="nationality"
     name="nationality"
@@ -69,7 +73,12 @@
 </div>
 <div class="field">
   <label for="idDocType">Identity document type</label
-  ><select id="idDocType" name="idDocType" aria-describedby="idDocType-hint">
+  ><select
+    id="idDocType"
+    name="idDocType"
+    required
+    aria-describedby="idDocType-hint"
+  >
     <option value="">Select identity document type</option>
     <option value="0">Not applicable</option>
     <option value="1">Passport</option>
@@ -86,13 +95,14 @@
     type="text"
     id="idDocNo"
     name="idDocNo"
+    placeholder="Optional"
     aria-describedby="idDocNo-hint"
   /><span class="helper" id="idDocNo-hint"
-    >The number on the identity document.</span
+    >Enter an identity document number, a national ID number, or both.</span
   >
 </div>
 <div class="field">
-  <label for="idDocIssuer">Identity document issuer</label
+  <label for="idDocIssuer">Identity document issuer (optional)</label
   ><select
     id="idDocIssuer"
     name="idDocIssuer"
@@ -106,7 +116,7 @@
   >
 </div>
 <div class="field">
-  <label for="idDocIssuedAt">Document issue date</label
+  <label for="idDocIssuedAt">Document issue date (optional)</label
   ><input
     type="text"
     id="idDocIssuedAt"
@@ -121,7 +131,7 @@
   >
 </div>
 <div class="field">
-  <label for="idDocExpiresAt">Document expiry date</label
+  <label for="idDocExpiresAt">Document expiry date (optional)</label
   ><input
     type="text"
     id="idDocExpiresAt"
@@ -141,9 +151,10 @@
     type="text"
     id="nationalIdNo"
     name="nationalIdNo"
+    placeholder="Optional"
     aria-describedby="nationalIdNo-hint"
   /><span class="helper" id="nationalIdNo-hint"
-    >The person’s national identification number.</span
+    >Enter a national ID number, an identity document number, or both.</span
   >
 </div>
 <div class="field">
@@ -152,6 +163,7 @@
     type="text"
     id="taxIdNo"
     name="taxIdNo"
+    placeholder="Optional"
     aria-describedby="taxIdNo-hint"
   /><span class="helper" id="taxIdNo-hint"
     >The person’s tax identification number.</span

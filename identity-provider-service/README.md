@@ -70,6 +70,15 @@ Optionally, a username/password combination can be included on the attribute for
 
 or directly running the binary `identity_verifier` in `./target/release/`.
 
+## Form validation tests
+
+The client-side validation tests use Node.js 18 or newer and jsdom. From
+`identity-provider-service/tests`, run `npm ci` followed by `npm test`.
+
+These tests cover required attributes, either-or identifiers, UTF-8 byte limits,
+inline errors, and random test values. Form validation is a usability aid, not
+server-side enforcement.
+
 ## Testing with the wallet on Staging
 
 It is possible to test identity creation using the proof of concept identity provider service locally. Build and run the
