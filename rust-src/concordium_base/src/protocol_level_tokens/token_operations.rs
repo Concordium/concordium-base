@@ -9,7 +9,7 @@ use crate::{
 use concordium_base_derive::{CborDeserialize, CborSerialize, Serialize};
 use concordium_contracts_common::{hashes::Hash, AccountAddress};
 
-/// Details of an operation to update token metadata.
+/// Metadata URL accepted when creating a token or updating its metadata.
 #[derive(Debug, Clone, Eq, PartialEq, CborSerialize, CborDeserialize)]
 pub struct TokenMetadataUrlDetails {
     /// A string field representing the URL.
