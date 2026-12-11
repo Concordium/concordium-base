@@ -2,8 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## unreleased
+
+- The V1 FFI functions `call_receive_v1` and `resume_receive_v1` now output the WASM linear memory retained during interrupts
+  via a `size_t` mutable pointer passed to the functions.
+
 ## concordium-smart-contract-engine 7.0.0 (2026-10-09)
 
+- The `state_entry_resize` host function has been reimplemented to not read the full existing entry
+  if we resize the entry to a smaller size. It will only read the contents up to the new size. The new implementation
+  reflects that the energy paid for the operation does not depend on the existing size, but only the new size (this is unchanged).
 - On-chain smart contract execution sets `CopyMeteringEnabled` on `Machine::run` to `True`
   to guard against malicious smart contracts that executes
   an unreasonable number of copy operations.
