@@ -12,6 +12,7 @@
   ;; State functions
   (import "concordium" "state_create_entry" (func $state_create_entry (param $key_start i32) (param $key_length i32) (result i64)))
   (import "concordium" "state_entry_size" (func $state_entry_size (param $entry i64) (result i32)))
+  (import "concordium" "state_entry_resize" (func $state_entry_resize (param $entry i64) (param $new_size i32) (result i32)))
   (import "concordium" "state_entry_read" (func $state_entry_read (param $entry i64) (param $write_location i32) (param $length i32) (param $offset i32) (result i32)))
   (import "concordium" "state_lookup_entry" (func $state_lookup_entry (param $key_start i32) (param $key_length i32) (result i64)))
   (import "concordium" "state_entry_write" (func $state_entry_write (param $entry i64) (param $read_location i32) (param $length i32) (param $offset i32) (result i32)))
@@ -111,6 +112,20 @@
         (call $state_entry_size (local.get $entry))
         (br $loop)
     )
+    (return (i32.const 0))
+  )
+
+  ;; Precondition, parameter is the key to look up.
+  ;; The entry at the given key exists.
+  ;; The argument (param) is the size to resize the entry to.
+  ;; Truncates the entry to size 0.
+  (func (export "hostfn.state_entry_resize") (param $param i64) (result i32)
+    (local $entry i64)
+    (local $len i32)
+    (local.set $len (call $get_parameter_size (i32.const 0)))
+    (call $get_parameter_section (i32.const 0) (i32.const 0) (local.get $len) (i32.const 0))
+    (local.set $entry (call $state_lookup_entry (i32.const 0) (local.get $len)))
+    (drop (call $state_entry_resize (local.get $entry) (i32.const 0)))
     (return (i32.const 0))
   )
 
