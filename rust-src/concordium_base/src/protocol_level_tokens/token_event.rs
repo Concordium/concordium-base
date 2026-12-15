@@ -500,6 +500,21 @@ mod test {
     }
 
     #[test]
+    fn test_decode_haskell_list_update_event_cbor() {
+        // Types/CBOR.hs checks that encodeTokenEvent emits these bytes.
+        let bytes = hex::decode(concat!(
+            "a166746172676574d99d73a201d99d71a101190397035820",
+            "0101010101010101010101010101010101010101010101010101010101010101"
+        ))
+        .unwrap();
+        let decoded: TokenListUpdateEventDetails = cbor::cbor_decode(bytes).unwrap();
+        assert_eq!(
+            decoded.target,
+            CborHolderAccount::from(AccountAddress([1; 32]))
+        );
+    }
+
+    #[test]
     fn test_decode_remove_allow_list_event_cbor() {
         let event = TokenListUpdateEventDetails {
             target: CborHolderAccount {
