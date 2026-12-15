@@ -333,6 +333,10 @@ pub enum UnknownMapKeys {
 #[derive(Debug, Copy, Clone, Eq, PartialEq, Hash)]
 pub struct SerializationOptions {
     pub unknown_map_keys: UnknownMapKeys,
+    /// Reject indefinite-length byte strings, text strings, arrays, and maps when decoding.
+    pub reject_indefinite_lengths: bool,
+    /// Reject positive and negative bignum tags (2 and 3) when decoding.
+    pub reject_bignums: bool,
     /// Maximum depth of nested CBOR arrays, maps, and tags.
     pub max_nesting_depth: usize,
 }
@@ -341,6 +345,8 @@ impl Default for SerializationOptions {
     fn default() -> Self {
         Self {
             unknown_map_keys: UnknownMapKeys::default(),
+            reject_indefinite_lengths: false,
+            reject_bignums: false,
             max_nesting_depth: 128,
         }
     }
@@ -439,6 +445,50 @@ impl From<std::io::Error> for CborSerializationError {
     fn from(err: std::io::Error) -> Self {
         anyhow!("IO error: {}", err).into()
     }
+}
+
+#[test]
+fn decode_can_reject_indefinite_lengths() {
+    let options = SerializationOptions {
+        reject_indefinite_lengths: true,
+        ..SerializationOptions::default()
+    };
+    for input in ["5fff", "7fff", "9fff", "bfff", "819fff"] {
+        let bytes = hex::decode(input).unwrap();
+        assert!(cbor_decode::<value::Value>(&bytes).is_ok(), "{input}");
+        assert!(
+            cbor_decode_with_options::<value::Value>(&bytes, options).is_err(),
+            "{input}"
+        );
+    }
+    assert!(cbor_decode_with_options::<value::Value>([0xc2, 0x41, 1], options).is_ok());
+}
+
+#[test]
+fn decode_can_reject_bignum_tags() {
+    let options = SerializationOptions {
+        reject_bignums: true,
+        ..SerializationOptions::default()
+    };
+    for bytes in [[0xc2, 0x41, 1], [0xc3, 0x41, 1]] {
+        assert!(cbor_decode::<value::Value>(bytes).is_ok());
+        assert!(cbor_decode_with_options::<value::Value>(bytes, options).is_err());
+    }
+    assert!(cbor_decode_with_options::<value::Value>([0x9f, 0xff], options).is_ok());
+}
+
+#[test]
+fn strict_decode_preserves_opaque_cbor() {
+    let options = SerializationOptions {
+        reject_indefinite_lengths: true,
+        reject_bignums: true,
+        ..SerializationOptions::default()
+    };
+    let opaque = hex::decode("449fffc240").unwrap();
+    let decoded =
+        cbor_decode_with_options::<crate::protocol_level_tokens::RawCbor>(&opaque, options)
+            .unwrap();
+    assert_eq!(decoded.as_ref(), &opaque[1..]);
 }
 
 /// Encodes the given value as CBOR

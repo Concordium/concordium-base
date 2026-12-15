@@ -26,6 +26,15 @@ impl<R: Read> Decoder<R> {
         }
     }
 
+    fn check_indefinite_length(&self, size: Option<usize>) -> CborSerializationResult<()> {
+        if self.options.reject_indefinite_lengths && size.is_none() {
+            return Err(CborSerializationError::invalid_data(
+                "indefinite CBOR length",
+            ));
+        }
+        Ok(())
+    }
+
     fn enter_nesting(&mut self) -> CborSerializationResult<()> {
         self.nesting_depth = self
             .nesting_depth
@@ -48,6 +57,9 @@ where
 
     fn decode_tag(&mut self) -> CborSerializationResult<u64> {
         match self.inner.pull()? {
+            Header::Tag(2 | 3) if self.options.reject_bignums => {
+                Err(CborSerializationError::invalid_data("CBOR bignum tag"))
+            }
             Header::Tag(tag) => Ok(tag),
             header => Err(CborSerializationError::expected_data_item(
                 DataItemType::Tag,
@@ -85,6 +97,7 @@ where
     fn decode_map(self) -> CborSerializationResult<Self::MapDecoder> {
         match self.inner.pull()? {
             Header::Map(size) => {
+                self.check_indefinite_length(size)?;
                 self.enter_nesting()?;
                 Ok(MapDecoder::new(size, self))
             }
@@ -98,6 +111,7 @@ where
     fn decode_array(self) -> CborSerializationResult<Self::ArrayDecoder> {
         match self.inner.pull()? {
             Header::Array(size) => {
+                self.check_indefinite_length(size)?;
                 self.enter_nesting()?;
                 Ok(ArrayDecoder::new(size, self))
             }
@@ -119,6 +133,7 @@ where
             }
         };
 
+        self.check_indefinite_length(size)?;
         let mut cursor = Cursor::new(dest);
         self.decode_bytes_impl(&mut cursor, size)?;
         if (cursor.position() as usize) < cursor.get_ref().len() {
@@ -138,6 +153,7 @@ where
             }
         };
 
+        self.check_indefinite_length(size)?;
         let bytes = Vec::with_capacity(cbor::cap_capacity::<u8>(size.unwrap_or_default()));
         let mut cursor = Cursor::new(bytes);
         self.decode_bytes_impl(&mut cursor, size)?;
@@ -155,6 +171,7 @@ where
             }
         };
 
+        self.check_indefinite_length(size)?;
         let mut bytes = Vec::with_capacity(cbor::cap_capacity::<u8>(size.unwrap_or_default()));
         self.decode_text_impl(&mut bytes, size)?;
         Ok(bytes)

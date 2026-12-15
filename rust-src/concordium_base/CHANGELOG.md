@@ -1,5 +1,9 @@
 ## Unreleased
 
+- CBOR decoding can independently reject indefinite-length strings, byte strings, arrays and maps, or bignum
+  tags. Default decoding still accepts both forms. **Breaking:** `SerializationOptions` struct literals
+  must initialize `reject_indefinite_lengths` and `reject_bignums` or use `..Default::default()`.
+
 - Concordium DIDs can identify the network by the prefix of its genesis block hash, e.g.
   `did:ccd:4221332d34e1694168c2a0c0b3fd0f27:idp:0`, matching the reference part of `ccd:<prefix>` chain IDs.
   This works for any chain, including ones without a well-known name.
