@@ -799,7 +799,7 @@ extern "C" fn deserialize_persistent_state_v1(
     source: *const u8,
     len: size_t,
 ) -> *mut PersistentState {
-    let slice = unsafe { std::slice::from_raw_parts(source, len) };
+    let slice = unsafe { slice_from_c_bytes!(source, len) };
     let mut source = std::io::Cursor::new(slice);
     match PersistentState::deserialize(&mut source) {
         // make sure to consume the entire input.
@@ -830,7 +830,7 @@ extern "C" fn persistent_state_v1_lookup(
 ) -> *mut u8 {
     let mut loader = BackingStoreLoadCallback::new(load, load_length, load_range);
     let tree = unsafe { &*tree };
-    let key = unsafe { std::slice::from_raw_parts(key, key_len) };
+    let key = unsafe { slice_from_c_bytes!(key, key_len) };
     match tree.lookup(&mut loader, key) {
         Some(out) => {
             let ArrayWithLength { array: ptr, length } = alloc_array_from_vec(out);
@@ -911,7 +911,7 @@ unsafe extern "C" fn lookup_entry_value_mutable_state(
 ) -> *mut u8 {
     let mut loader = BackingStoreLoadCallback::new(load, load_length, load_range);
     let tree = unsafe { &mut *tree };
-    let key = unsafe { std::slice::from_raw_parts(key, key_len) };
+    let key = unsafe { slice_from_c_bytes!(key, key_len) };
     let mut inner = tree.get_inner(&mut loader).lock();
     let Some(entry_id) = inner.get_entry(&mut loader, key) else {
         return std::ptr::null_mut();
@@ -942,7 +942,7 @@ unsafe extern "C" fn delete_entry_mutable_state(
 ) -> u8 {
     let mut loader = BackingStoreLoadCallback::new(load, load_length, load_range);
     let tree = unsafe { &mut *tree };
-    let key = unsafe { std::slice::from_raw_parts(key, key_len) };
+    let key = unsafe { slice_from_c_bytes!(key, key_len) };
     let mut inner = tree.get_inner(&mut loader).lock();
     match inner.delete(&mut loader, key) {
         Ok(false) => 0,
@@ -971,8 +971,8 @@ unsafe extern "C" fn insert_entry_value_mutable_state(
 ) -> u8 {
     let mut loader = BackingStoreLoadCallback::new(load, load_length, load_range);
     let tree = unsafe { &mut *tree };
-    let key = unsafe { std::slice::from_raw_parts(key, key_len) };
-    let value = unsafe { std::slice::from_raw_parts(value, value_len) };
+    let key = unsafe { slice_from_c_bytes!(key, key_len) };
+    let value = unsafe { slice_from_c_bytes!(value, value_len) };
     let mut inner = tree.get_inner(&mut loader).lock();
     match inner.insert(&mut loader, key, value.to_vec()) {
         Ok((_, false)) => 0,
