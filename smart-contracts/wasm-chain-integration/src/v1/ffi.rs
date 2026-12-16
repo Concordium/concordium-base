@@ -30,6 +30,7 @@ use concordium_wasm::{
 
 use crate::v0::ffi::slice_from_c_bytes;
 
+use crate::ffi_helpers::{alloc_array_from_vec, ArrayWithLength};
 use libc::size_t;
 use sha2::Digest;
 
@@ -152,11 +153,9 @@ unsafe extern "C" fn call_init_v1(
                 );
                 match res {
                     Ok(result) => {
-                        let (mut out, initial_state, return_value) = result.extract();
-                        out.shrink_to_fit();
-                        *output_len = out.len() as size_t;
-                        let ptr = out.as_mut_ptr();
-                        std::mem::forget(out);
+                        let (out, initial_state, return_value) = result.extract();
+                        let ArrayWithLength { array: ptr, length } = alloc_array_from_vec(out);
+                        *output_len = length;
                         if let Some(return_value) = return_value {
                             *output_return_value = Box::into_raw(Box::new(return_value));
                         } else {
@@ -318,15 +317,13 @@ unsafe extern "C" fn call_receive_v1(
                 match res {
                     Ok(result) => {
                         let ReceiveResultExtract {
-                            mut status,
+                            status,
                             state_changed,
                             interrupt_state,
                             return_value,
                         } = result.extract();
-                        status.shrink_to_fit();
-                        *output_len = status.len() as size_t;
-                        let ptr = status.as_mut_ptr();
-                        std::mem::forget(status);
+                        let ArrayWithLength { array: ptr, length } = alloc_array_from_vec(status);
+                        *output_len = length;
                         if let Some(config) = interrupt_state {
                             std::ptr::replace(output_config, Box::into_raw(config));
                         } else {
@@ -444,19 +441,16 @@ unsafe extern "C" fn validate_and_process_v1(
                 out_buf.extend_from_slice(name.as_ref().as_bytes());
             }
             out_buf.extend_from_slice(&custom_sections_size.to_be_bytes());
-            out_buf.shrink_to_fit();
-            *output_len = out_buf.len() as size_t;
-            let ptr = out_buf.as_mut_ptr();
-            std::mem::forget(out_buf);
+            let ArrayWithLength { array: ptr, length } = alloc_array_from_vec(out_buf);
+            *output_len = length;
 
             let mut artifact_bytes = Vec::new();
             artifact
                 .output(&mut artifact_bytes)
                 .expect("Artifact serialization does not fail.");
-            artifact_bytes.shrink_to_fit();
-            *output_artifact_len = artifact_bytes.len() as size_t;
-            *output_artifact_bytes = artifact_bytes.as_mut_ptr();
-            std::mem::forget(artifact_bytes);
+            let ArrayWithLength { array, length } = alloc_array_from_vec(artifact_bytes);
+            *output_artifact_len = length;
+            *output_artifact_bytes = array;
 
             ptr
         }
@@ -549,15 +543,13 @@ unsafe extern "C" fn resume_receive_v1(
         match res {
             Ok(result) => {
                 let ReceiveResultExtract {
-                    mut status,
+                    status,
                     state_changed,
                     interrupt_state,
                     return_value,
                 } = result.extract();
-                status.shrink_to_fit();
-                *output_len = status.len() as size_t;
-                let ptr = status.as_mut_ptr();
-                std::mem::forget(status);
+                let ArrayWithLength { array: ptr, length } = alloc_array_from_vec(status);
+                *output_len = length;
                 if let Some(config) = interrupt_state {
                     std::ptr::replace(config_ptr, Box::into_raw(config));
                 } // otherwise leave config_ptr pointing to null
@@ -614,11 +606,9 @@ unsafe extern "C" fn return_value_to_byte_array(
     rv_ptr: *mut Vec<u8>,
     output_len: *mut size_t,
 ) -> *mut u8 {
-    let mut bytes = (*rv_ptr).clone();
-    bytes.shrink_to_fit();
-    *output_len = bytes.len() as size_t;
-    let ptr = bytes.as_mut_ptr();
-    std::mem::forget(bytes);
+    let bytes = (*rv_ptr).clone();
+    let ArrayWithLength { array: ptr, length } = alloc_array_from_vec(bytes);
+    *output_len = length;
     ptr
 }
 
@@ -774,10 +764,8 @@ extern "C" fn serialize_persistent_state_v1(
     let mut out = Vec::new();
     match tree.serialize(&mut loader, &mut out) {
         Ok(_) => {
-            out.shrink_to_fit();
-            unsafe { *out_len = out.len() as size_t };
-            let ptr = out.as_mut_ptr();
-            std::mem::forget(out);
+            let ArrayWithLength { array: ptr, length } = alloc_array_from_vec(out);
+            unsafe { *out_len = length };
             ptr
         }
         Err(_) => std::ptr::null_mut(),
@@ -824,11 +812,9 @@ extern "C" fn persistent_state_v1_lookup(
     let tree = unsafe { &*tree };
     let key = unsafe { std::slice::from_raw_parts(key, key_len) };
     match tree.lookup(&mut loader, key) {
-        Some(mut out) => {
-            out.shrink_to_fit();
-            unsafe { *out_len = out.len() as size_t };
-            let ptr = out.as_mut_ptr();
-            std::mem::forget(out);
+        Some(out) => {
+            let ArrayWithLength { array: ptr, length } = alloc_array_from_vec(out);
+            unsafe { *out_len = length };
             ptr
         }
         None => std::ptr::null_mut(),
@@ -910,11 +896,9 @@ unsafe extern "C" fn lookup_entry_value_mutable_state(
     let Some(entry_id) = inner.get_entry(&mut loader, key) else {
         return std::ptr::null_mut();
     };
-    if let Some(mut value) = inner.with_entry(entry_id, &mut loader, |v| v.to_vec()) {
-        value.shrink_to_fit();
-        unsafe { *out_len = value.len() as size_t };
-        let ptr = value.as_mut_ptr();
-        std::mem::forget(value);
+    if let Some(value) = inner.with_entry(entry_id, &mut loader, |v| v.to_vec()) {
+        let ArrayWithLength { array: ptr, length } = alloc_array_from_vec(value);
+        unsafe { *out_len = length };
         ptr
     } else {
         std::ptr::null_mut()

@@ -38,32 +38,10 @@ macro_rules! macro_derive_to_bytes {
             output_len: *mut size_t,
         ) -> *mut u8 {
             let input = from_ptr!(input_ptr);
-            let mut bytes = to_bytes(input);
-            unsafe { *output_len = bytes.len() as size_t }
-            let ptr = bytes.as_mut_ptr();
-            std::mem::forget(bytes);
-            ptr
-        }
-    };
-    (Arc $function_name:ident, $type:ty, $f:expr) => {
-        macro_derive_to_bytes!($function_name, $type, $f, const);
-    };
-    (Box $function_name:ident, $type:ty, $f:expr) => {
-        macro_derive_to_bytes!($function_name, $type, $f, mut);
-    };
-    ($function_name:ident, $type:ty, $f:expr, $mod:tt) => {
-        #[no_mangle]
-        #[allow(clippy::not_unsafe_ptr_arg_deref)]
-        extern "C" fn $function_name(
-            input_ptr: *$mod $type,
-            output_len: *mut size_t,
-        ) -> *mut u8 {
-            let input = from_ptr!(input_ptr);
-            let mut bytes = $f(&input);
-            unsafe { *output_len = bytes.len() as size_t }
-            let ptr = bytes.as_mut_ptr();
-            std::mem::forget(bytes);
-            ptr
+            let bytes = to_bytes(input);
+            let $crate::ffi_helpers::ArrayWithLength { array, length } = $crate::ffi_helpers::alloc_array_from_vec(bytes);
+            unsafe { *output_len = length }
+            array
         }
     };
 }
@@ -263,27 +241,11 @@ macro_rules! macro_derive_to_json {
         ) -> *mut u8 {
             let input = from_ptr!(input_ptr);
             // unwrap is OK here since we construct well-formed json.
-            let mut bytes = serde_json::to_vec(&input).unwrap().into_boxed_slice();
-            unsafe { *output_len = bytes.len() as size_t }
-            let ptr = bytes.as_mut_ptr();
-            std::mem::forget(bytes);
-            ptr
-        }
-    };
-    ($function_name:ident, $type:ty, $f:expr) => {
-        #[no_mangle]
-        #[allow(clippy::not_unsafe_ptr_arg_deref)]
-        pub extern "C" fn $function_name(
-            input_ptr: *mut $type,
-            output_len: *mut size_t,
-        ) -> *mut u8 {
-            let input = from_ptr!(input_ptr);
-            // unwrap is OK here since we construct well-formed json.
-            let mut bytes = serde_json::to_vec(&($f(&input))).unwrap();
-            unsafe { *output_len = bytes.len() as size_t }
-            let ptr = bytes.as_mut_ptr();
-            std::mem::forget(bytes);
-            ptr
+            let bytes = serde_json::to_vec(&input).unwrap();
+            let $crate::ffi_helpers::ArrayWithLength { array, length } =
+                $crate::ffi_helpers::alloc_array_from_vec(bytes);
+            unsafe { *output_len = length }
+            array
         }
     };
 }

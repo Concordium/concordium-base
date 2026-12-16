@@ -1,3 +1,4 @@
+use crate::ffi_helpers::{alloc_array_from_vec, ArrayWithLength};
 use crate::v0::*;
 use concordium_wasm::{
     artifact::CompiledFunctionBytes,
@@ -72,11 +73,9 @@ unsafe extern "C" fn call_init_v0(
                 );
                 match res {
                     Ok(result) => {
-                        let mut out = result.to_bytes();
-                        out.shrink_to_fit();
-                        *output_len = out.len() as size_t;
-                        let ptr = out.as_mut_ptr();
-                        std::mem::forget(out);
+                        let out = result.to_bytes();
+                        let ArrayWithLength { array: ptr, length } = alloc_array_from_vec(out);
+                        *output_len = length;
                         ptr
                     }
                     Err(_trap) => std::ptr::null_mut(),
@@ -141,11 +140,9 @@ unsafe extern "C" fn call_receive_v0(
                 );
                 match res {
                     Ok(result) => {
-                        let mut out = result.to_bytes();
-                        out.shrink_to_fit();
-                        *output_len = out.len() as size_t;
-                        let ptr = out.as_mut_ptr();
-                        std::mem::forget(out);
+                        let out = result.to_bytes();
+                        let ArrayWithLength { array: ptr, length } = alloc_array_from_vec(out);
+                        *output_len = length;
                         ptr
                     }
                     Err(_trap) => std::ptr::null_mut(),
@@ -226,19 +223,16 @@ unsafe extern "C" fn validate_and_process_v0(
                 out_buf.extend_from_slice(&(len as u16).to_be_bytes());
                 out_buf.extend_from_slice(name.as_ref().as_bytes());
             }
-            out_buf.shrink_to_fit();
-            *output_len = out_buf.len() as size_t;
-            let ptr = out_buf.as_mut_ptr();
-            std::mem::forget(out_buf);
+            let ArrayWithLength { array: ptr, length } = alloc_array_from_vec(out_buf);
+            *output_len = length;
 
             let mut artifact_bytes = Vec::new();
             artifact
                 .output(&mut artifact_bytes)
                 .expect("Artifact serialization does not fail.");
-            artifact_bytes.shrink_to_fit();
-            *output_artifact_len = artifact_bytes.len() as size_t;
-            *output_artifact_bytes = artifact_bytes.as_mut_ptr();
-            std::mem::forget(artifact_bytes);
+            let ArrayWithLength { array, length } = alloc_array_from_vec(artifact_bytes);
+            *output_artifact_len = length;
+            *output_artifact_bytes = array;
 
             ptr
         }
