@@ -72,7 +72,7 @@ impl CborDeserialize for TokenModuleAccountState {
                 "denyList" => account_state.deny_list = Some(map_decoder.deserialize_value()?),
                 "locks" => account_state.locks = map_decoder.deserialize_value()?,
                 "available" => account_state.available = Some(map_decoder.deserialize_value()?),
-                key => match options.unknown_map_keys {
+                key => match options.unknown_map_keys_policy() {
                     cbor::UnknownMapKeys::Fail => {
                         return Err(CborSerializationError::unknown_map_key(MapKeyRef::Text(
                             key,

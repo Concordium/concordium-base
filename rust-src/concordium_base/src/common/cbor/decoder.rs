@@ -1,7 +1,9 @@
 use crate::common::cbor::{
-    self, CborArrayDecoder, CborDecoder, CborDeserialize, CborMapDecoder, CborSerializationError,
-    CborSerializationResult, CborTagDecoder, DataItemHeader, DataItemType, SerializationOptions,
-    MAX_PRE_ALLOCATED_SIZE,
+    self,
+    primitives::{NEGATIVE_BIGNUM_TAG, UNSIGNED_BIGNUM_TAG},
+    BignumTags, CborArrayDecoder, CborDecoder, CborDeserialize, CborMapDecoder,
+    CborSerializationError, CborSerializationResult, CborTagDecoder, DataItemHeader, DataItemType,
+    IndefiniteLengths, SerializationOptions, MAX_PRE_ALLOCATED_SIZE,
 };
 use anyhow::anyhow;
 use ciborium_io::Read;
@@ -27,7 +29,7 @@ impl<R: Read> Decoder<R> {
     }
 
     fn check_indefinite_length(&self, size: Option<usize>) -> CborSerializationResult<()> {
-        if self.options.reject_indefinite_lengths && size.is_none() {
+        if self.options.indefinite_lengths == IndefiniteLengths::Reject && size.is_none() {
             return Err(CborSerializationError::invalid_data(
                 "indefinite CBOR length",
             ));
@@ -57,7 +59,9 @@ where
 
     fn decode_tag(&mut self) -> CborSerializationResult<u64> {
         match self.inner.pull()? {
-            Header::Tag(2 | 3) if self.options.reject_bignums => {
+            Header::Tag(UNSIGNED_BIGNUM_TAG | NEGATIVE_BIGNUM_TAG)
+                if self.options.bignum_tags == BignumTags::Reject =>
+            {
                 Err(CborSerializationError::invalid_data("CBOR bignum tag"))
             }
             Header::Tag(tag) => Ok(tag),

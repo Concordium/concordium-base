@@ -6,9 +6,9 @@ use anyhow::{anyhow, Context};
 use ciborium_ll::simple;
 
 /// Unsigned bignum, see <https://www.iana.org/assignments/cbor-tags/cbor-tags.xhtml>
-const UNSIGNED_BIGNUM_TAG: u64 = 2;
+pub(super) const UNSIGNED_BIGNUM_TAG: u64 = 2;
 /// Negative bignum, see <https://www.iana.org/assignments/cbor-tags/cbor-tags.xhtml>
-const NEGATIVE_BIGNUM_TAG: u64 = 3;
+pub(super) const NEGATIVE_BIGNUM_TAG: u64 = 3;
 
 impl<const N: usize> CborSerialize for [u8; N] {
     fn serialize<C: CborEncoder>(&self, encoder: C) -> Result<(), C::WriteError> {
