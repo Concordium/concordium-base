@@ -1,3 +1,8 @@
+## Unreleased
+
+- FFI bindings that return an allocated byte array have been changed to use a boxed slice instead of a `Vec` for allocation.
+  This concerns allocations deallocated by `free_array_len`.
+
 ## 11.0.0 (2026-10-09)
 
 - Added `transactions::cost::plt_lock_create` and `plt_lock_cancel` and constants to get the cost of send, fund, and release operations.
