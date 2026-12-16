@@ -87,7 +87,7 @@ type ReceiveInterruptedStateV1 = ReceiveInterruptedState<CompiledFunction>;
 /// # Return value
 /// The return value is a pointer to a byte array buffer of size `*output_len`.
 /// To avoid leaking memory the buffer should be deallocated with
-/// `rs_free_array_len` (available in the crypto-common crate).
+/// `rs_free_array_len` (available in the `concordium_base` crate).
 /// The data in the buffer is produced by the [InitResult::extract] function and
 /// contains the serialization of the return value. The value of the out
 /// parameters depends on the result of initialization.
@@ -200,7 +200,7 @@ unsafe extern "C" fn call_init_v1(
 /// # Return value
 /// The return value is a pointer to a byte array buffer of size `*output_len`.
 /// To avoid leaking memory the buffer should be deallocated with
-/// `rs_free_array_len` (available in the crypto-common crate).
+/// `rs_free_array_len` (available in the `concordium_base` crate).
 ///
 /// The data in the buffer is produced by the [ReceiveResult::extract] function
 /// and contains the serialization of the return value. The value of the out
@@ -772,7 +772,7 @@ extern "C" fn hash_persistent_state_v1(
 /// Serialize persistent state into a byte buffer. If any of the state is in the
 /// backing store it is loaded using the provided callback.
 /// The returned byte array should be freed with `rs_free_array_len` from
-/// crypto-common.
+/// `concordium_base`.
 extern "C" fn serialize_persistent_state_v1(
     load: LoadCallback,
     load_length: LoadLengthCallback,
@@ -899,7 +899,7 @@ unsafe extern "C" fn empty_persistent_state() -> *mut PersistentState {
 /// Returns null pointer if no entry was found otherwise a pointer to the value
 /// stored in the entry. The return value is a pointer to a byte array buffer of
 /// size `*output_len`. To avoid leaking memory the buffer should be deallocated
-/// with `rs_free_array_len` (available in the crypto-common crate).
+/// with `rs_free_array_len` (available in the `concordium_base` crate).
 #[no_mangle]
 unsafe extern "C" fn lookup_entry_value_mutable_state(
     load: LoadCallback,

@@ -7,7 +7,7 @@ use std::ptr;
 ///
 /// The array must have been allocated as a boxed slice.
 #[no_mangle]
-extern "C" fn free_array_len(ptr: *mut u8, len: u64) {
+unsafe extern "C" fn free_array_len(ptr: *mut u8, len: u64) {
     unsafe {
         drop(Box::from_raw(ptr::slice_from_raw_parts_mut(
             ptr,
