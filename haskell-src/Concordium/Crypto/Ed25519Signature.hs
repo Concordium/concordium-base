@@ -25,8 +25,8 @@ import System.IO.Unsafe
 
 foreign import ccall unsafe "eddsa_priv_key" genPrivateKey :: IO (Ptr SignKey)
 foreign import ccall unsafe "eddsa_pub_key" derivePublicFFI :: Ptr SignKey -> IO (Ptr VerifyKey)
-foreign import ccall unsafe "eddsa_sign" signFFI :: Ptr Word8 -> Word32 -> Ptr SignKey -> Ptr Word8 -> IO ()
-foreign import ccall unsafe "eddsa_verify" verifyFFI :: Ptr Word8 -> Word32 -> Ptr VerifyKey -> Ptr Word8 -> CSize -> IO Int32
+foreign import ccall unsafe "eddsa_sign" signFFI :: Ptr Word8 -> CSize -> Ptr SignKey -> Ptr Word8 -> IO ()
+foreign import ccall unsafe "eddsa_verify" verifyFFI :: Ptr Word8 -> CSize -> Ptr VerifyKey -> Ptr Word8 -> IO Int32
 foreign import ccall unsafe "&eddsa_public_free" freeVerifyKey :: FunPtr (Ptr VerifyKey -> IO ())
 foreign import ccall unsafe "eddsa_public_to_bytes" toBytesVerifyKey :: Ptr VerifyKey -> Ptr CSize -> IO (Ptr Word8)
 foreign import ccall unsafe "eddsa_public_from_bytes" fromBytesVerifyKey :: Ptr Word8 -> CSize -> IO (Ptr VerifyKey)
@@ -139,4 +139,4 @@ verify vf m sig = (BSS.length sig == signatureSize) && (suc > 0)
             -- this use of unsafe is fine because the rust verify function
             -- checks the length before dereferencing the data pointer
             withVerifyKey vf $ \verifyKeyPtr ->
-                withByteStringPtrLen sig (\sigPtr sigLen -> verifyFFI (castPtr m') (fromIntegral mlen) verifyKeyPtr sigPtr (fromIntegral sigLen))
+                withByteStringPtrLen sig (\sigPtr _ -> verifyFFI (castPtr m') (fromIntegral mlen) verifyKeyPtr sigPtr)
