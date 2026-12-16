@@ -812,11 +812,7 @@ extern "C" fn deserialize_persistent_state_v1(
 /// Take the byte array and copy it into a vector.
 /// The vector must be passed to Rust to be deallocated.
 extern "C" fn copy_to_vec_ffi(data: *const u8, len: libc::size_t) -> *mut Vec<u8> {
-    let vec = if len == 0 {
-        Vec::new()
-    } else {
-        unsafe { std::slice::from_raw_parts(data, len) }.to_vec()
-    };
+    let vec = unsafe { slice_from_c_bytes!(data, len) }.to_vec();
     Box::into_raw(Box::new(vec))
 }
 

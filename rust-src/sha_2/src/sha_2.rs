@@ -1,3 +1,4 @@
+use libc::size_t;
 use sha2::*;
 use std::slice;
 
