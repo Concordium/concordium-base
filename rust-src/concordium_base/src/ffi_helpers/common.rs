@@ -5,7 +5,7 @@ use std::ptr;
 ///
 /// # Safety
 ///
-/// The array must have been allocated as a boxed slice.
+/// The array must be non-null and allocated as a boxed slice.
 #[no_mangle]
 unsafe extern "C" fn free_array_len(ptr: *mut u8, len: u64) {
     unsafe {
