@@ -81,6 +81,11 @@ module Concordium.Types.ProtocolVersion (
     --          * Block energy limit.
     --
     --      - The finalization proof reward is removed from the GAS rewards.
+    --
+    --  * 'ChainParametersV3' is used in 'P8' to 'P10'. It adds validator score parameters.
+    --
+    --  * 'ChainParametersV4' is used in 'P11'. It adds the required maximum lock duration.
+    --    Query responses still use the external version-3 format.
     ChainParametersVersion (..),
     -- | Singleton type corresponding to 'ChainParametersVersion'.
     SChainParametersVersion (..),
@@ -302,6 +307,7 @@ module Concordium.Types.ProtocolVersion (
     omitCustomSectionFromSize,
     supportsAccountSignatureChecks,
     supportsContractInspectionQueries,
+    applyCopyMetering,
     supportsEncryptedTransfers,
     supportsUnscopedTokenUpdate,
     supportsPLTLocks,
@@ -361,6 +367,7 @@ $( singletons
             | ChainParametersV1
             | ChainParametersV2
             | ChainParametersV3
+            | ChainParametersV4
             deriving (Eq, Ord)
 
         chainParametersVersionFor :: ProtocolVersion -> ChainParametersVersion
@@ -374,7 +381,7 @@ $( singletons
         chainParametersVersionFor P8 = ChainParametersV3
         chainParametersVersionFor P9 = ChainParametersV3
         chainParametersVersionFor P10 = ChainParametersV3
-        chainParametersVersionFor P11 = ChainParametersV3
+        chainParametersVersionFor P11 = ChainParametersV4
 
         -- \* Account versions
 
@@ -615,6 +622,7 @@ chainParameterVersionToWord64 ChainParametersV0 = 0
 chainParameterVersionToWord64 ChainParametersV1 = 1
 chainParameterVersionToWord64 ChainParametersV2 = 2
 chainParameterVersionToWord64 ChainParametersV3 = 3
+chainParameterVersionToWord64 ChainParametersV4 = 4
 
 instance Serialize ProtocolVersion where
     put = putWord64be . protocolVersionToWord64
@@ -758,7 +766,7 @@ type family IsCompatibleAuthorizationsVersion cpv auv where
     IsCompatibleAuthorizationsVersion ChainParametersV2 AuthorizationsVersion1 = True
     IsCompatibleAuthorizationsVersion ChainParametersV3 AuthorizationsVersion1 = True
     IsCompatibleAuthorizationsVersion ChainParametersV3 AuthorizationsVersion2 = True
-    IsCompatibleAuthorizationsVersion ChainParametersV3 AuthorizationsVersion3 = True
+    IsCompatibleAuthorizationsVersion ChainParametersV4 AuthorizationsVersion3 = True
     IsCompatibleAuthorizationsVersion _ _ = False
 
 -- | Constraint that an account version supports delegation.
@@ -1034,6 +1042,23 @@ supportsContractInspectionQueries = \case
     SP7 -> True
     SP8 -> True
     SP9 -> True
+    SP10 -> True
+    SP11 -> True
+
+-- | Whether to apply runtime copy instruction metering. This was a temporary solution used to "hotfix" P10
+-- before the cost configuration could be changed on P11 to charge non-zero cost for local set/tee WASM
+-- instructions.
+applyCopyMetering :: SProtocolVersion pv -> Bool
+applyCopyMetering = \case
+    SP1 -> False
+    SP2 -> False
+    SP3 -> False
+    SP4 -> False
+    SP5 -> False
+    SP6 -> False
+    SP7 -> False
+    SP8 -> False
+    SP9 -> False
     SP10 -> True
     SP11 -> True
 

@@ -1,4 +1,4 @@
-use super::{MetadataUrl, TokenAmount};
+use super::{TokenAmount, TokenMetadataUrlDetails};
 use crate::protocol_level_tokens::token_holder::CborHolderAccount;
 use concordium_base_derive::{CborDeserialize, CborSerialize};
 
@@ -9,8 +9,8 @@ use concordium_base_derive::{CborDeserialize, CborSerialize};
 pub struct TokenModuleInitializationParameters {
     /// The name of the token
     pub name: Option<String>,
-    // /// A URL pointing to the token metadata
-    pub metadata: Option<MetadataUrl>,
+    /// A URL pointing to the token metadata. The node rejects unknown CBOR keys.
+    pub metadata: Option<TokenMetadataUrlDetails>,
     /// The governance account of the token.
     pub governance_account: Option<CborHolderAccount>,
     /// Whether the token supports an allow list.
@@ -42,10 +42,9 @@ mod test {
     fn test_token_module_state_cbor() {
         let token_module_initialization_parameters = TokenModuleInitializationParameters {
             name: Some("TK1".to_string()),
-            metadata: Some(MetadataUrl {
+            metadata: Some(TokenMetadataUrlDetails {
                 url: "https://tokenurl1".to_string(),
                 checksum_sha_256: Some(Hash::from(TEST_HASH)),
-                additional: Default::default(),
             }),
             governance_account: Some(CborHolderAccount {
                 address: TEST_ADDRESS,

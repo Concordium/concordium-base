@@ -1,13 +1,10 @@
 use super::SimpleLockConfigV0;
 use crate::{
-    common::{
-        cbor::{
-            self, value, CborDecoder, CborDeserialize, CborEncoder, CborMapEncoder,
-            CborSerializationError, CborSerializationResult, CborSerialize, DataItemHeader,
-        },
-        types::TransactionTime,
+    common::cbor::{
+        self, value, CborDecoder, CborDeserialize, CborEncoder, CborSerializationError,
+        CborSerializationResult, CborSerialize, DataItemHeader,
     },
-    protocol_level_tokens::{CborHolderAccount, RawCbor, TokenId},
+    protocol_level_tokens::{CborHolderAccount, RawCbor},
 };
 use concordium_base_derive::{CborDeserialize, CborSerialize, Serialize};
 use std::collections::HashMap;
@@ -146,92 +143,6 @@ impl CborDeserialize for LockCapability {
     }
 }
 
-/// Effective capabilities for an account, including implicit holder funding.
-#[derive(Debug, Clone, Eq, PartialEq, CborSerialize, CborDeserialize)]
-pub struct LockRole {
-    /// Account receiving the capabilities.
-    pub account: CborHolderAccount,
-    /// Effective capabilities; output decoding permits an empty list.
-    pub roles: Vec<LockCapability>,
-}
-
-/// Versioned output configuration encoded as a flat CBOR map with a required numeric version.
-#[derive(Debug, Clone, Eq, PartialEq)]
-pub enum LockConfig {
-    /// Version zero with a required `simpleV0` variant on the wire.
-    V0(LockConfigV0),
-}
-
-/// Version-zero output configuration with effective operation permissions.
-#[derive(Debug, Clone, Eq, PartialEq)]
-pub struct LockConfigV0 {
-    /// Variant specified at creation.
-    pub variant: LockVariant,
-    /// Accounts permitted to receive locked funds.
-    pub recipients: LockRecipients,
-    /// Accounts permitted to hold locked funds.
-    pub holders: Vec<CborHolderAccount>,
-    /// Expiry time of the lock.
-    pub expiry: TransactionTime,
-    /// Effective operation permissions, independent of recipient membership.
-    pub roles: Vec<LockRole>,
-    /// Token identifiers permitted in the lock.
-    pub tokens: Vec<TokenId>,
-    /// Opaque metadata bytes, not checked for nested CBOR validity.
-    pub metadata: Option<RawCbor>,
-}
-
-impl CborSerialize for LockConfig {
-    fn serialize<C: CborEncoder>(&self, encoder: C) -> Result<(), C::WriteError> {
-        let Self::V0(config) = self;
-        let mut map = encoder.encode_map()?;
-        map.serialize_entry("version", &0u64)?;
-        map.serialize_entry("variant", &config.variant)?;
-        map.serialize_entry("recipients", &config.recipients)?;
-        map.serialize_entry("holders", &config.holders)?;
-        map.serialize_entry("expiry", &config.expiry)?;
-        map.serialize_entry("roles", &config.roles)?;
-        map.serialize_entry("tokens", &config.tokens)?;
-        if let Some(metadata) = &config.metadata {
-            map.serialize_entry("metadata", metadata)?;
-        }
-        map.end()
-    }
-}
-
-impl CborDeserialize for LockConfig {
-    fn deserialize<C: CborDecoder>(decoder: C) -> CborSerializationResult<Self> {
-        // Keep the wire map flat and pass decoder options through to all nested fields.
-        #[derive(CborDeserialize)]
-        struct WireConfig {
-            version: u64,
-            variant: LockVariant,
-            recipients: LockRecipients,
-            holders: Vec<CborHolderAccount>,
-            expiry: TransactionTime,
-            roles: Vec<LockRole>,
-            tokens: Vec<TokenId>,
-            metadata: Option<RawCbor>,
-        }
-
-        let wire = WireConfig::deserialize(decoder)?;
-        match wire.version {
-            0 => Ok(Self::V0(LockConfigV0 {
-                variant: wire.variant,
-                recipients: wire.recipients,
-                holders: wire.holders,
-                expiry: wire.expiry,
-                roles: wire.roles,
-                tokens: wire.tokens,
-                metadata: wire.metadata,
-            })),
-            version => Err(CborSerializationError::invalid_data(format_args!(
-                "unsupported lock configuration version {version}"
-            ))),
-        }
-    }
-}
-
 /// Canonical parameters used to price lock creation.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct LockComplexityParameters {
@@ -275,7 +186,7 @@ impl LockCreateConfig {
 mod tests {
     use super::*;
     use crate::{
-        common::{cbor::value::Value, serialize_deserialize, to_bytes},
+        common::{cbor::value::Value, serialize_deserialize, to_bytes, types::TransactionTime},
         contracts_common::AccountAddress,
         protocol_level_locks::{SimpleLockConfigCapability, SimpleLockConfigRoles},
         protocol_level_tokens::test_fixtures::ADDRESS,
@@ -295,25 +206,9 @@ mod tests {
         })
     }
 
-    fn output() -> LockConfig {
-        LockConfig::V0(LockConfigV0 {
-            variant: LockVariant::SimpleV0,
-            recipients: LockRecipients::Any,
-            holders: vec![ADDRESS.into()],
-            expiry: TransactionTime::from_seconds(1804806000),
-            roles: vec![LockRole {
-                account: ADDRESS.into(),
-                roles: vec![LockCapability::Fund, LockCapability::Send],
-            }],
-            tokens: vec!["tT".parse().unwrap()],
-            metadata: None,
-        })
-    }
-
     #[test]
-    fn creation_and_output_match_fixed_fixtures() {
+    fn creation_matches_fixed_fixture() {
         let creation_fixture = "a16873696d706c655630a565726f6c657381a265726f6c6573816473656e64676163636f756e74d99d73a201d99d71a1011903970358200102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2066657870697279c11a6b93277066746f6b656e738162745467686f6c6465727381d99d73a201d99d71a1011903970358200102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f206a726563697069656e747363616e79";
-        let output_fixture = "a765726f6c657381a265726f6c6573826466756e646473656e64676163636f756e74d99d73a201d99d71a1011903970358200102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2066657870697279c11a6b93277066746f6b656e738162745467686f6c6465727381d99d73a201d99d71a1011903970358200102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f206776617269616e746873696d706c6556306776657273696f6e006a726563697069656e747363616e79";
         assert_eq!(
             hex::encode(cbor::cbor_encode(&creation())),
             creation_fixture
@@ -321,11 +216,6 @@ mod tests {
         assert_eq!(
             cbor::cbor_decode::<LockCreateConfig>(hex::decode(creation_fixture).unwrap()).unwrap(),
             creation()
-        );
-        assert_eq!(hex::encode(cbor::cbor_encode(&output())), output_fixture);
-        assert_eq!(
-            cbor::cbor_decode::<LockConfig>(hex::decode(output_fixture).unwrap()).unwrap(),
-            output()
         );
     }
 
@@ -337,18 +227,11 @@ mod tests {
             LockRecipients::Limited(vec![ADDRESS.into(), ADDRESS.into()]),
         ] {
             let LockCreateConfig::SimpleV0(mut simple) = creation();
-            simple.recipients = recipients.clone();
+            simple.recipients = recipients;
             let input = LockCreateConfig::SimpleV0(simple);
-            let mut output = output();
-            let LockConfig::V0(config) = &mut output;
-            config.recipients = recipients;
             assert_eq!(
                 cbor::cbor_decode::<LockCreateConfig>(cbor::cbor_encode(&input)).unwrap(),
                 input
-            );
-            assert_eq!(
-                cbor::cbor_decode::<LockConfig>(cbor::cbor_encode(&output)).unwrap(),
-                output
             );
         }
         assert!(cbor::cbor_decode::<LockRecipients>(cbor::cbor_encode("all")).is_err());
@@ -364,11 +247,8 @@ mod tests {
         ] {
             let raw = RawCbor::from(bytes);
             let LockCreateConfig::SimpleV0(mut simple) = creation();
-            simple.metadata = Some(raw.clone());
+            simple.metadata = Some(raw);
             let input = LockCreateConfig::SimpleV0(simple);
-            let mut output = output();
-            let LockConfig::V0(config) = &mut output;
-            config.metadata = Some(raw);
             let options =
                 cbor::SerializationOptions::default().unknown_map_keys(cbor::UnknownMapKeys::Fail);
             assert_eq!(
@@ -378,11 +258,6 @@ mod tests {
                 )
                 .unwrap(),
                 input
-            );
-            assert_eq!(
-                cbor::cbor_decode_with_options::<LockConfig>(cbor::cbor_encode(&output), options)
-                    .unwrap(),
-                output
             );
         }
     }
