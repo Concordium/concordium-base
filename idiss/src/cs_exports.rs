@@ -83,6 +83,7 @@ pub unsafe extern "C" fn validate_request_cs(
         Err(e) => {
             let bytes = format!("{}", e).into_bytes();
             *out_length = bytes.len() as i32;
+            *out_capacity = bytes.capacity() as i32;
             *out_success = -1;
             let wrapper = ManuallyDrop::new(bytes);
             wrapper.as_ptr()
