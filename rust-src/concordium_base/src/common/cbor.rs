@@ -329,18 +329,41 @@ pub enum UnknownMapKeys {
     Fail,
 }
 
+/// How to handle indefinite-length strings, byte strings, arrays, and maps when decoding.
+#[derive(Debug, Copy, Clone, Eq, PartialEq, Hash, Default)]
+pub enum IndefiniteLengths {
+    /// Accept indefinite-length items.
+    #[default]
+    Allow,
+    /// Reject indefinite-length items.
+    Reject,
+}
+
+/// How to handle positive and negative bignum tags (2 and 3) when decoding.
+#[derive(Debug, Copy, Clone, Eq, PartialEq, Hash, Default)]
+pub enum BignumTags {
+    /// Allow bignum tags.
+    #[default]
+    Allow,
+    /// Reject bignum tags.
+    Reject,
+}
+
 /// Options applied when serializing and deserializing.
 #[derive(Debug, Copy, Clone, Eq, PartialEq, Hash)]
 pub struct SerializationOptions {
-    pub unknown_map_keys: UnknownMapKeys,
-    /// Maximum depth of nested CBOR arrays, maps, and tags.
-    pub max_nesting_depth: usize,
+    unknown_map_keys: UnknownMapKeys,
+    indefinite_lengths: IndefiniteLengths,
+    bignum_tags: BignumTags,
+    max_nesting_depth: usize,
 }
 
 impl Default for SerializationOptions {
     fn default() -> Self {
         Self {
             unknown_map_keys: UnknownMapKeys::default(),
+            indefinite_lengths: IndefiniteLengths::default(),
+            bignum_tags: BignumTags::default(),
             max_nesting_depth: 128,
         }
     }
@@ -351,6 +374,27 @@ impl SerializationOptions {
     pub fn unknown_map_keys(self, unknown_map_keys: UnknownMapKeys) -> Self {
         Self {
             unknown_map_keys,
+            ..self
+        }
+    }
+
+    /// Returns the policy for unknown keys in decoded CBOR maps.
+    pub fn unknown_map_keys_policy(&self) -> UnknownMapKeys {
+        self.unknown_map_keys
+    }
+
+    /// Sets how indefinite-length items are handled when decoding.
+    pub fn indefinite_lengths(self, indefinite_lengths: IndefiniteLengths) -> Self {
+        Self {
+            indefinite_lengths,
+            ..self
+        }
+    }
+
+    /// Sets how bignum tags are handled when decoding.
+    pub fn bignum_tags(self, bignum_tags: BignumTags) -> Self {
+        Self {
+            bignum_tags,
             ..self
         }
     }
@@ -439,6 +483,42 @@ impl From<std::io::Error> for CborSerializationError {
     fn from(err: std::io::Error) -> Self {
         anyhow!("IO error: {}", err).into()
     }
+}
+
+#[test]
+fn decode_can_reject_indefinite_lengths() {
+    let options = SerializationOptions::default().indefinite_lengths(IndefiniteLengths::Reject);
+    for input in ["5fff", "7fff", "9fff", "bfff", "819fff"] {
+        let bytes = hex::decode(input).unwrap();
+        assert!(cbor_decode::<value::Value>(&bytes).is_ok(), "{input}");
+        assert!(
+            cbor_decode_with_options::<value::Value>(&bytes, options).is_err(),
+            "{input}"
+        );
+    }
+    assert!(cbor_decode_with_options::<value::Value>([0xc2, 0x41, 1], options).is_ok());
+}
+
+#[test]
+fn decode_can_reject_bignum_tags() {
+    let options = SerializationOptions::default().bignum_tags(BignumTags::Reject);
+    for bytes in [[0xc2, 0x41, 1], [0xc3, 0x41, 1]] {
+        assert!(cbor_decode::<value::Value>(bytes).is_ok());
+        assert!(cbor_decode_with_options::<value::Value>(bytes, options).is_err());
+    }
+    assert!(cbor_decode_with_options::<value::Value>([0x9f, 0xff], options).is_ok());
+}
+
+#[test]
+fn strict_decode_preserves_opaque_cbor() {
+    let options = SerializationOptions::default()
+        .indefinite_lengths(IndefiniteLengths::Reject)
+        .bignum_tags(BignumTags::Reject);
+    let opaque = hex::decode("449fffc240").unwrap();
+    let decoded =
+        cbor_decode_with_options::<crate::protocol_level_tokens::RawCbor>(&opaque, options)
+            .unwrap();
+    assert_eq!(decoded.as_ref(), &opaque[1..]);
 }
 
 /// Encodes the given value as CBOR
