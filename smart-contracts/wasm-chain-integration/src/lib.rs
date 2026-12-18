@@ -46,6 +46,8 @@
 //! necessary since the fuzzer used has bugs which prevent the coverage report
 //! being generated when functions are inlined.
 pub mod constants;
+#[cfg(feature = "enable-ffi")]
+mod ffi_helpers;
 pub mod resumption;
 pub mod utils;
 pub mod v0;

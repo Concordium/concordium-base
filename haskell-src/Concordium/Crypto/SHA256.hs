@@ -19,6 +19,7 @@ import qualified Data.FixedByteString as FBS
 import Data.Hashable
 import Data.Serialize
 import Data.Word
+import Foreign.C.Types
 import Foreign.ForeignPtr
 import Foreign.Ptr
 import System.IO.Unsafe
@@ -33,7 +34,7 @@ foreign import ccall unsafe "&sha256_free"
     rs_sha256_free :: FunPtr (Ptr SHA256Ctx -> IO ())
 
 foreign import ccall unsafe "sha256_input"
-    rs_sha256_update :: Ptr SHA256Ctx -> Ptr Word8 -> Word32 -> IO ()
+    rs_sha256_update :: Ptr SHA256Ctx -> Ptr Word8 -> CSize -> IO ()
 
 foreign import ccall unsafe "sha256_result"
     rs_sha256_final :: Ptr Word8 -> Ptr SHA256Ctx -> IO ()

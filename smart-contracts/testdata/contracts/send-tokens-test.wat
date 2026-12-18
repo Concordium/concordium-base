@@ -15,7 +15,11 @@
      
     (; init method that does nothing but initialize the contract ;)
     (func (;6;) $init (type 1)
-        (i32.const 0)
+        ;; TEMPORARY: A direct constant return produces an unmetered internal Copy
+        ;; with P7+ cost semantics. Runtime copy metering rejects that instruction.
+        ;; Restore the direct constant return after P11 removes this limitation.
+        ;; (i32.const 0)
+        (i32.add (i32.const 0) (i32.const 0))
     )
 
     (; receive function that sends the tokens to whoever invoked it. 
