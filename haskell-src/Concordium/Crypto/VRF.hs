@@ -80,7 +80,7 @@ foreign import ccall unsafe "ecvrf_public_key_cmp" publicKeyOrd :: Ptr PublicKey
 foreign import ccall "ecvrf_pub_key" rs_public_key :: Ptr SecretKey -> IO (Ptr PublicKey)
 foreign import ccall "ecvrf_prove" rs_prove :: Ptr PublicKey -> Ptr SecretKey -> Ptr Word8 -> CSize -> IO (Ptr Proof)
 foreign import ccall "ecvrf_proof_to_hash" rs_proof_to_hash :: Ptr Word8 -> Ptr Proof -> IO ()
-foreign import ccall "ecvrf_verify_key" rs_verify_key :: Ptr PublicKey -> IO Bool
+foreign import ccall "ecvrf_verify_key" rs_verify_key :: Ptr PublicKey -> IO Int32
 foreign import ccall "ecvrf_verify" rs_verify :: Ptr PublicKey -> Ptr Proof -> Ptr Word8 -> CSize -> IO Int32
 
 -- | As a wrapper over `withForeignPtr` this allows temporary access
@@ -323,4 +323,4 @@ proofToHash prf =
 verifyKey :: PublicKey -> Bool
 verifyKey pk =
     unsafeDupablePerformIO $!
-        withPublicKey pk rs_verify_key
+        withPublicKey pk (fmap (== 1) . rs_verify_key)

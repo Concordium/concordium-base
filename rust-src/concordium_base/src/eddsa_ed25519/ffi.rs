@@ -87,7 +87,7 @@ extern "C" fn eddsa_sign_from_bytes(input_bytes: *mut u8, input_len: size_t) -> 
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 extern "C" fn eddsa_sign(
     message: *const u8,
-    len: usize,
+    len: size_t,
     sk_ptr: *mut SecretKey,
     signature_bytes: &mut [u8; SIGNATURE_LENGTH],
 ) {
@@ -104,7 +104,7 @@ extern "C" fn eddsa_sign(
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 extern "C" fn eddsa_verify(
     message: *const u8,
-    len: usize,
+    len: size_t,
     pk_ptr: *mut VerifyingKey,
     signature_bytes: &[u8; SIGNATURE_LENGTH],
 ) -> i32 {
