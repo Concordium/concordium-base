@@ -495,7 +495,6 @@ dependencies = [
  "num-bigint",
  "num-traits",
  "rand",
- "rand_chacha",
  "rayon",
  "rust_decimal",
  "serde",

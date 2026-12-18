@@ -1,5 +1,7 @@
 ## Unreleased
 
+- FFI bindings that return an allocated byte array have been changed to use a boxed slice instead of a `Vec` for allocation.
+  This concerns allocations deallocated by `free_array_len`. The FFI function `free_array_len_cap` has been removed (moved to `idiss` crate).
 - Concordium DIDs can identify the network by the prefix of its genesis block hash, e.g.
   `did:ccd:4221332d34e1694168c2a0c0b3fd0f27:idp:0`, matching the reference part of `ccd:<prefix>` chain IDs.
   This works for any chain, including ones without a well-known name.
