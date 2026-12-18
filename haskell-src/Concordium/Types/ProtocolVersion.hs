@@ -297,6 +297,7 @@ module Concordium.Types.ProtocolVersion (
 
     -- * Feature guards
     supportsMemo,
+    supportsV0ContractCreation,
     supportsV1Contracts,
     supportsUpgradableContracts,
     supportsChainQueryContracts,
@@ -584,6 +585,9 @@ instance ToJSON ChainParametersVersion where
     toJSON = toJSON . chainParameterVersionToWord64
 
 deriving instance Show ProtocolVersion
+
+-- The constructors are ordered by protocol number, so 'maxBound' is the latest version.
+deriving instance Bounded ProtocolVersion
 
 deriving instance Show ChainParametersVersion
 
@@ -911,6 +915,11 @@ supportsAccountAliases SP8 = True
 supportsAccountAliases SP9 = True
 supportsAccountAliases SP10 = True
 supportsAccountAliases SP11 = True
+
+-- | Whether the protocol version permits new V0 module deployments and
+--  instance initializations. Existing V0 instances can still run from 'P11' onward.
+supportsV0ContractCreation :: SProtocolVersion pv -> Bool
+supportsV0ContractCreation spv = demoteProtocolVersion spv < P11
 
 -- | Whether the protocol version supports V1 smart contracts.
 --  (V1 contracts are supported in 'P4' onwards.)
