@@ -138,11 +138,9 @@ unsafe extern "C" fn make_encrypted_transfer_data(
     *low_transfer = Box::into_raw(Box::new(data.transfer_amount.encryptions[0]));
     *out_index = data.index.index;
 
-    let mut bytes = to_bytes(&data.proof);
-    *proof_len = bytes.len() as u64;
-    let ptr = bytes.as_mut_ptr();
-    std::mem::forget(bytes);
-    ptr
+    let ArrayWithLength { array, length } = alloc_array_from_vec(to_bytes(&data.proof));
+    *proof_len = length as u64;
+    array
 }
 
 /// # Safety
@@ -249,11 +247,9 @@ unsafe extern "C" fn make_sec_to_pub_data(
     *low_remaining = Box::into_raw(Box::new(data.remaining_amount.encryptions[0]));
     *out_index = data.index.index;
 
-    let mut bytes = to_bytes(&data.proof);
-    *proof_len = bytes.len() as u64;
-    let ptr = bytes.as_mut_ptr();
-    std::mem::forget(bytes);
-    ptr
+    let ArrayWithLength { array, length } = alloc_array_from_vec(to_bytes(&data.proof));
+    *proof_len = length as u64;
+    array
 }
 
 /// # Safety

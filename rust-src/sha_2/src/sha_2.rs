@@ -1,3 +1,4 @@
+use libc::size_t;
 use sha2::*;
 use std::slice;
 
@@ -19,7 +20,7 @@ extern "C" fn sha256_free(ptr: *mut Sha256) {
 
 #[no_mangle]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
-extern "C" fn sha256_input(ptr: *mut Sha256, a: *const u8, len: usize) {
+extern "C" fn sha256_input(ptr: *mut Sha256, a: *const u8, len: size_t) {
     assert!(!ptr.is_null());
     let hasher: &mut Sha256 = unsafe { &mut *ptr };
 

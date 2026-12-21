@@ -25,11 +25,12 @@ use concordium_wasm::{
     output::Output,
     utils::{parse_artifact, InstantiatedModule},
     validate::ValidationConfig,
-    CostConfigurationV0, CostConfigurationV1,
+    CostConfigurationV0, CostConfigurationV1, CostConfigurationV2,
 };
 
 use crate::v0::ffi::slice_from_c_bytes;
 
+use crate::ffi_helpers::{alloc_array_from_vec, ArrayWithLength};
 use libc::size_t;
 use sha2::Digest;
 
@@ -86,7 +87,7 @@ type ReceiveInterruptedStateV1 = ReceiveInterruptedState<CompiledFunction>;
 /// # Return value
 /// The return value is a pointer to a byte array buffer of size `*output_len`.
 /// To avoid leaking memory the buffer should be deallocated with
-/// `rs_free_array_len` (available in the crypto-common crate).
+/// `rs_free_array_len` (available in the `concordium_base` crate).
 /// The data in the buffer is produced by the [InitResult::extract] function and
 /// contains the serialization of the return value. The value of the out
 /// parameters depends on the result of initialization.
@@ -120,6 +121,7 @@ unsafe extern "C" fn call_init_v1(
     output_return_value: *mut *mut ReturnValue,
     output_len: *mut size_t,
     output_state_ptr: *mut *mut MutableState,
+    enable_copy_metering: u8, // non-zero if runtime copy metering should be enabled.
 ) -> *mut u8 {
     let artifact_bytes = slice_from_c_bytes!(artifact_ptr, artifact_bytes_len);
     let artifact: BorrowedArtifactV1 = if let Ok(borrowed_artifact) = parse_artifact(artifact_bytes)
@@ -136,6 +138,11 @@ unsafe extern "C" fn call_init_v1(
         let init_ctx =
             v0::deserial_init_context(slice_from_c_bytes!(init_ctx_bytes, init_ctx_bytes_len))
                 .expect("Precondition violation: invalid init ctx given by host.");
+        let copy_metering_enabled = if enable_copy_metering != 0 {
+            CopyMeteringEnabled::True
+        } else {
+            CopyMeteringEnabled::False
+        };
         match std::str::from_utf8(init_name) {
             Ok(name) => {
                 let res = invoke_init(
@@ -148,15 +155,14 @@ unsafe extern "C" fn call_init_v1(
                         energy,
                     },
                     limit_logs_and_return_values,
+                    copy_metering_enabled,
                     BackingStoreLoadCallback::new(loader, load_length, load_range),
                 );
                 match res {
                     Ok(result) => {
-                        let (mut out, initial_state, return_value) = result.extract();
-                        out.shrink_to_fit();
-                        *output_len = out.len() as size_t;
-                        let ptr = out.as_mut_ptr();
-                        std::mem::forget(out);
+                        let (out, initial_state, return_value) = result.extract();
+                        let ArrayWithLength { array: ptr, length } = alloc_array_from_vec(out);
+                        *output_len = length;
                         if let Some(return_value) = return_value {
                             *output_return_value = Box::into_raw(Box::new(return_value));
                         } else {
@@ -194,7 +200,7 @@ unsafe extern "C" fn call_init_v1(
 /// # Return value
 /// The return value is a pointer to a byte array buffer of size `*output_len`.
 /// To avoid leaking memory the buffer should be deallocated with
-/// `rs_free_array_len` (available in the crypto-common crate).
+/// `rs_free_array_len` (available in the `concordium_base` crate).
 ///
 /// The data in the buffer is produced by the [ReceiveResult::extract] function
 /// and contains the serialization of the return value. The value of the out
@@ -250,6 +256,7 @@ unsafe extern "C" fn call_receive_v1(
                               * and checking signatures */
     support_contract_inspection_queries: u8, /* non-zero to enable support for querying contract
                                               * module reference and name */
+    enable_copy_metering: u8, // Non-zero if runtime copy metering is enabled.
 ) -> *mut u8 {
     let artifact_bytes = slice_from_c_bytes!(artifact_ptr, artifact_bytes_len);
     let artifact: BorrowedArtifactV1 = if let Ok(borrowed_artifact) = parse_artifact(artifact_bytes)
@@ -305,6 +312,12 @@ unsafe extern "C" fn call_receive_v1(
                     support_contract_inspection_queries,
                 };
 
+                let copy_metering_enabled = if enable_copy_metering != 0 {
+                    CopyMeteringEnabled::True
+                } else {
+                    CopyMeteringEnabled::False
+                };
+
                 let res = invoke_receive(
                     artifact,
                     receive_ctx,
@@ -316,19 +329,18 @@ unsafe extern "C" fn call_receive_v1(
                     },
                     instance_state,
                     params,
+                    copy_metering_enabled,
                 );
                 match res {
                     Ok(result) => {
                         let ReceiveResultExtract {
-                            mut status,
+                            status,
                             state_changed,
                             interrupt_state,
                             return_value,
                         } = result.extract();
-                        status.shrink_to_fit();
-                        *output_len = status.len() as size_t;
-                        let ptr = status.as_mut_ptr();
-                        std::mem::forget(status);
+                        let ArrayWithLength { array: ptr, length } = alloc_array_from_vec(status);
+                        *output_len = length;
                         if let Some(config) = interrupt_state {
                             *output_retained_memory = config.config.memory_size();
                             std::ptr::replace(output_config, Box::into_raw(config));
@@ -432,6 +444,12 @@ unsafe extern "C" fn validate_and_process_v1(
             allowed_imports,
             wasm_bytes,
         ),
+        2 => utils::instantiate_with_metering::<ProcessedImports>(
+            validation_config,
+            CostConfigurationV2,
+            allowed_imports,
+            wasm_bytes,
+        ),
         n => panic!("Precondition violation. Unsupported cost configuration {n}"),
     };
     match metered {
@@ -448,19 +466,16 @@ unsafe extern "C" fn validate_and_process_v1(
                 out_buf.extend_from_slice(name.as_ref().as_bytes());
             }
             out_buf.extend_from_slice(&custom_sections_size.to_be_bytes());
-            out_buf.shrink_to_fit();
-            *output_len = out_buf.len() as size_t;
-            let ptr = out_buf.as_mut_ptr();
-            std::mem::forget(out_buf);
+            let ArrayWithLength { array: ptr, length } = alloc_array_from_vec(out_buf);
+            *output_len = length;
 
             let mut artifact_bytes = Vec::new();
             artifact
                 .output(&mut artifact_bytes)
                 .expect("Artifact serialization does not fail.");
-            artifact_bytes.shrink_to_fit();
-            *output_artifact_len = artifact_bytes.len() as size_t;
-            *output_artifact_bytes = artifact_bytes.as_mut_ptr();
-            std::mem::forget(artifact_bytes);
+            let ArrayWithLength { array, length } = alloc_array_from_vec(artifact_bytes);
+            *output_artifact_len = length;
+            *output_artifact_bytes = array;
 
             ptr
         }
@@ -555,15 +570,13 @@ unsafe extern "C" fn resume_receive_v1(
         match res {
             Ok(result) => {
                 let ReceiveResultExtract {
-                    mut status,
+                    status,
                     state_changed,
                     interrupt_state,
                     return_value,
                 } = result.extract();
-                status.shrink_to_fit();
-                *output_len = status.len() as size_t;
-                let ptr = status.as_mut_ptr();
-                std::mem::forget(status);
+                let ArrayWithLength { array: ptr, length } = alloc_array_from_vec(status);
+                *output_len = length;
                 if let Some(config) = interrupt_state {
                     *output_retained_memory = config.config.memory_size();
                     std::ptr::replace(config_ptr, Box::into_raw(config));
@@ -624,11 +637,9 @@ unsafe extern "C" fn return_value_to_byte_array(
     rv_ptr: *mut Vec<u8>,
     output_len: *mut size_t,
 ) -> *mut u8 {
-    let mut bytes = (*rv_ptr).clone();
-    bytes.shrink_to_fit();
-    *output_len = bytes.len() as size_t;
-    let ptr = bytes.as_mut_ptr();
-    std::mem::forget(bytes);
+    let bytes = (*rv_ptr).clone();
+    let ArrayWithLength { array: ptr, length } = alloc_array_from_vec(bytes);
+    *output_len = length;
     ptr
 }
 
@@ -771,7 +782,7 @@ extern "C" fn hash_persistent_state_v1(
 /// Serialize persistent state into a byte buffer. If any of the state is in the
 /// backing store it is loaded using the provided callback.
 /// The returned byte array should be freed with `rs_free_array_len` from
-/// crypto-common.
+/// `concordium_base`.
 extern "C" fn serialize_persistent_state_v1(
     load: LoadCallback,
     load_length: LoadLengthCallback,
@@ -784,10 +795,8 @@ extern "C" fn serialize_persistent_state_v1(
     let mut out = Vec::new();
     match tree.serialize(&mut loader, &mut out) {
         Ok(_) => {
-            out.shrink_to_fit();
-            unsafe { *out_len = out.len() as size_t };
-            let ptr = out.as_mut_ptr();
-            std::mem::forget(out);
+            let ArrayWithLength { array: ptr, length } = alloc_array_from_vec(out);
+            unsafe { *out_len = length };
             ptr
         }
         Err(_) => std::ptr::null_mut(),
@@ -800,7 +809,7 @@ extern "C" fn deserialize_persistent_state_v1(
     source: *const u8,
     len: size_t,
 ) -> *mut PersistentState {
-    let slice = unsafe { std::slice::from_raw_parts(source, len) };
+    let slice = unsafe { slice_from_c_bytes!(source, len) };
     let mut source = std::io::Cursor::new(slice);
     match PersistentState::deserialize(&mut source) {
         // make sure to consume the entire input.
@@ -813,9 +822,8 @@ extern "C" fn deserialize_persistent_state_v1(
 /// Take the byte array and copy it into a vector.
 /// The vector must be passed to Rust to be deallocated.
 extern "C" fn copy_to_vec_ffi(data: *const u8, len: libc::size_t) -> *mut Vec<u8> {
-    Box::into_raw(Box::new(
-        unsafe { std::slice::from_raw_parts(data, len) }.to_vec(),
-    ))
+    let vec = unsafe { slice_from_c_bytes!(data, len) }.to_vec();
+    Box::into_raw(Box::new(vec))
 }
 
 #[no_mangle]
@@ -832,13 +840,11 @@ extern "C" fn persistent_state_v1_lookup(
 ) -> *mut u8 {
     let mut loader = BackingStoreLoadCallback::new(load, load_length, load_range);
     let tree = unsafe { &*tree };
-    let key = unsafe { std::slice::from_raw_parts(key, key_len) };
+    let key = unsafe { slice_from_c_bytes!(key, key_len) };
     match tree.lookup(&mut loader, key) {
-        Some(mut out) => {
-            out.shrink_to_fit();
-            unsafe { *out_len = out.len() as size_t };
-            let ptr = out.as_mut_ptr();
-            std::mem::forget(out);
+        Some(out) => {
+            let ArrayWithLength { array: ptr, length } = alloc_array_from_vec(out);
+            unsafe { *out_len = length };
             ptr
         }
         None => std::ptr::null_mut(),
@@ -902,7 +908,7 @@ unsafe extern "C" fn empty_persistent_state() -> *mut PersistentState {
 /// Returns null pointer if no entry was found otherwise a pointer to the value
 /// stored in the entry. The return value is a pointer to a byte array buffer of
 /// size `*output_len`. To avoid leaking memory the buffer should be deallocated
-/// with `rs_free_array_len` (available in the crypto-common crate).
+/// with `rs_free_array_len` (available in the `concordium_base` crate).
 #[no_mangle]
 unsafe extern "C" fn lookup_entry_value_mutable_state(
     load: LoadCallback,
@@ -915,16 +921,14 @@ unsafe extern "C" fn lookup_entry_value_mutable_state(
 ) -> *mut u8 {
     let mut loader = BackingStoreLoadCallback::new(load, load_length, load_range);
     let tree = unsafe { &mut *tree };
-    let key = unsafe { std::slice::from_raw_parts(key, key_len) };
+    let key = unsafe { slice_from_c_bytes!(key, key_len) };
     let mut inner = tree.get_inner(&mut loader).lock();
     let Some(entry_id) = inner.get_entry(&mut loader, key) else {
         return std::ptr::null_mut();
     };
-    if let Some(mut value) = inner.with_entry(entry_id, &mut loader, |v| v.to_vec()) {
-        value.shrink_to_fit();
-        unsafe { *out_len = value.len() as size_t };
-        let ptr = value.as_mut_ptr();
-        std::mem::forget(value);
+    if let Some(value) = inner.with_entry(entry_id, &mut loader, |v| v.to_vec()) {
+        let ArrayWithLength { array: ptr, length } = alloc_array_from_vec(value);
+        unsafe { *out_len = length };
         ptr
     } else {
         std::ptr::null_mut()
@@ -948,7 +952,7 @@ unsafe extern "C" fn delete_entry_mutable_state(
 ) -> u8 {
     let mut loader = BackingStoreLoadCallback::new(load, load_length, load_range);
     let tree = unsafe { &mut *tree };
-    let key = unsafe { std::slice::from_raw_parts(key, key_len) };
+    let key = unsafe { slice_from_c_bytes!(key, key_len) };
     let mut inner = tree.get_inner(&mut loader).lock();
     match inner.delete(&mut loader, key) {
         Ok(false) => 0,
@@ -977,8 +981,8 @@ unsafe extern "C" fn insert_entry_value_mutable_state(
 ) -> u8 {
     let mut loader = BackingStoreLoadCallback::new(load, load_length, load_range);
     let tree = unsafe { &mut *tree };
-    let key = unsafe { std::slice::from_raw_parts(key, key_len) };
-    let value = unsafe { std::slice::from_raw_parts(value, value_len) };
+    let key = unsafe { slice_from_c_bytes!(key, key_len) };
+    let value = unsafe { slice_from_c_bytes!(value, value_len) };
     let mut inner = tree.get_inner(&mut loader).lock();
     match inner.insert(&mut loader, key, value.to_vec()) {
         Ok((_, false)) => 0,

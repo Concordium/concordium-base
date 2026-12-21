@@ -46,7 +46,7 @@ namespace IdissLib
         [MarshalAs(UnmanagedType.LPArray)] byte[] request, int request_len, out int out_length, out int out_capacity);
 
         [DllImport(DllName)]
-        private static extern IntPtr free_array_len_cap(IntPtr array_ptr, ulong out_length, ulong out_capacity);
+        private static extern void free_array_len_cap(IntPtr array_ptr, ulong out_length, ulong out_capacity);
 
         /// The delta determining the time interval in which identity recovery requests should be accepted.
         /// Recovery request timestamps are accepted in the interval [currentTime - TimestampDelta, currentTime + TimestampDelta].

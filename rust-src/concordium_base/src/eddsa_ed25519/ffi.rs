@@ -34,11 +34,9 @@ macro_free_ffi!(Box eddsa_public_free, VerifyingKey);
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 extern "C" fn eddsa_sign_to_bytes(input_ptr: *mut SecretKey, output_len: *mut size_t) -> *const u8 {
     let input = from_ptr!(input_ptr);
-    let bytes = input.to_vec();
-    unsafe { *output_len = bytes.len() as size_t }
-    let ret_ptr = bytes.as_ptr();
-    ::std::mem::forget(bytes);
-    ret_ptr
+    let ArrayWithLength { array, length } = alloc_array_from_vec(input.to_vec());
+    unsafe { *output_len = length }
+    array
 }
 
 #[no_mangle]
@@ -48,11 +46,9 @@ extern "C" fn eddsa_public_to_bytes(
     output_len: *mut size_t,
 ) -> *const u8 {
     let input = from_ptr!(input_ptr);
-    let bytes = input.to_bytes().to_vec();
-    unsafe { *output_len = bytes.len() as size_t }
-    let ret_ptr = bytes.as_ptr();
-    ::std::mem::forget(bytes);
-    ret_ptr
+    let ArrayWithLength { array, length } = alloc_array_from_vec(input.to_bytes().to_vec());
+    unsafe { *output_len = length }
+    array
 }
 
 #[no_mangle]
@@ -91,7 +87,7 @@ extern "C" fn eddsa_sign_from_bytes(input_bytes: *mut u8, input_len: size_t) -> 
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 extern "C" fn eddsa_sign(
     message: *const u8,
-    len: usize,
+    len: size_t,
     sk_ptr: *mut SecretKey,
     signature_bytes: &mut [u8; SIGNATURE_LENGTH],
 ) {
@@ -108,7 +104,7 @@ extern "C" fn eddsa_sign(
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 extern "C" fn eddsa_verify(
     message: *const u8,
-    len: usize,
+    len: size_t,
     pk_ptr: *mut VerifyingKey,
     signature_bytes: &[u8; SIGNATURE_LENGTH],
 ) -> i32 {

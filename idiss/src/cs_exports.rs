@@ -83,6 +83,7 @@ pub unsafe extern "C" fn validate_request_cs(
         Err(e) => {
             let bytes = format!("{}", e).into_bytes();
             *out_length = bytes.len() as i32;
+            *out_capacity = bytes.capacity() as i32;
             *out_success = -1;
             let wrapper = ManuallyDrop::new(bytes);
             wrapper.as_ptr()
@@ -351,4 +352,10 @@ pub unsafe extern "C" fn validate_recovery_request_cs(
             wrapper.as_ptr()
         }
     }
+}
+
+/// Free a vector using its raw pointer, length and capacity.
+#[no_mangle]
+pub unsafe extern "C" fn free_array_len_cap(ptr: *mut u8, len: u64, cap: u64) {
+    drop(Vec::from_raw_parts(ptr, len as usize, cap as usize));
 }

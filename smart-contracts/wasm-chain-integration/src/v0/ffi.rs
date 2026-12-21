@@ -1,10 +1,11 @@
+use crate::ffi_helpers::{alloc_array_from_vec, ArrayWithLength};
 use crate::v0::*;
 use concordium_wasm::{
     artifact::CompiledFunctionBytes,
     output::Output,
     utils::{parse_artifact, InstantiatedModule},
     validate::ValidationConfig,
-    CostConfigurationV0, CostConfigurationV1,
+    CostConfigurationV0, CostConfigurationV1, CostConfigurationV2,
 };
 use libc::size_t;
 
@@ -42,6 +43,7 @@ unsafe extern "C" fn call_init_v0(
     limit_logs_and_return_values: u8,
     energy: InterpreterEnergy,
     output_len: *mut size_t,
+    enable_copy_metering: u8, // Non-zero if runtime copy metering is enabled.
 ) -> *mut u8 {
     let artifact_bytes = slice_from_c_bytes!(artifact_ptr, artifact_bytes_len);
     let artifact: BorrowedArtifactV0 = if let Ok(borrowed_artifact) = parse_artifact(artifact_bytes)
@@ -57,6 +59,11 @@ unsafe extern "C" fn call_init_v0(
         let init_ctx =
             deserial_init_context(slice_from_c_bytes!(init_ctx_bytes, init_ctx_bytes_len))
                 .expect("Precondition violation: invalid init ctx given by host.");
+        let copy_metering_enabled = if enable_copy_metering != 0 {
+            CopyMeteringEnabled::True
+        } else {
+            CopyMeteringEnabled::False
+        };
         match std::str::from_utf8(init_name) {
             Ok(name) => {
                 let res = invoke_init(
@@ -69,14 +76,13 @@ unsafe extern "C" fn call_init_v0(
                         energy,
                     },
                     limit_logs_and_return_values,
+                    copy_metering_enabled,
                 );
                 match res {
                     Ok(result) => {
-                        let mut out = result.to_bytes();
-                        out.shrink_to_fit();
-                        *output_len = out.len() as size_t;
-                        let ptr = out.as_mut_ptr();
-                        std::mem::forget(out);
+                        let out = result.to_bytes();
+                        let ArrayWithLength { array: ptr, length } = alloc_array_from_vec(out);
+                        *output_len = length;
                         ptr
                     }
                     Err(_trap) => std::ptr::null_mut(),
@@ -106,6 +112,7 @@ unsafe extern "C" fn call_receive_v0(
     limit_logs_and_return_values: u8,
     energy: InterpreterEnergy,
     output_len: *mut size_t,
+    enable_copy_metering: u8, // Non-zero if runtime copy metering is enabled.
 ) -> *mut u8 {
     let artifact_bytes = slice_from_c_bytes!(artifact_ptr, artifact_bytes_len);
     let artifact: BorrowedArtifactV0 = if let Ok(borrowed_artifact) = parse_artifact(artifact_bytes)
@@ -124,6 +131,11 @@ unsafe extern "C" fn call_receive_v0(
         let state = slice_from_c_bytes!(state_bytes, state_bytes_len);
         let parameter = slice_from_c_bytes!(param_bytes, param_bytes_len);
         let limit_logs_and_return_values = limit_logs_and_return_values != 0;
+        let copy_metering_enabled = if enable_copy_metering != 0 {
+            CopyMeteringEnabled::True
+        } else {
+            CopyMeteringEnabled::False
+        };
         match std::str::from_utf8(receive_name) {
             Ok(name) => {
                 let res = invoke_receive(
@@ -138,14 +150,13 @@ unsafe extern "C" fn call_receive_v0(
                     state,
                     max_parameter_size,
                     limit_logs_and_return_values,
+                    copy_metering_enabled,
                 );
                 match res {
                     Ok(result) => {
-                        let mut out = result.to_bytes();
-                        out.shrink_to_fit();
-                        *output_len = out.len() as size_t;
-                        let ptr = out.as_mut_ptr();
-                        std::mem::forget(out);
+                        let out = result.to_bytes();
+                        let ArrayWithLength { array: ptr, length } = alloc_array_from_vec(out);
+                        *output_len = length;
                         ptr
                     }
                     Err(_trap) => std::ptr::null_mut(),
@@ -211,6 +222,12 @@ unsafe extern "C" fn validate_and_process_v0(
             &ConcordiumAllowedImports,
             wasm_bytes,
         ),
+        2 => utils::instantiate_with_metering::<ProcessedImports>(
+            ValidationConfig::V0,
+            CostConfigurationV2,
+            &ConcordiumAllowedImports,
+            wasm_bytes,
+        ),
         n => panic!("Precondition violation. Unsupported cost configuration {n}."),
     };
     match metered {
@@ -226,19 +243,16 @@ unsafe extern "C" fn validate_and_process_v0(
                 out_buf.extend_from_slice(&(len as u16).to_be_bytes());
                 out_buf.extend_from_slice(name.as_ref().as_bytes());
             }
-            out_buf.shrink_to_fit();
-            *output_len = out_buf.len() as size_t;
-            let ptr = out_buf.as_mut_ptr();
-            std::mem::forget(out_buf);
+            let ArrayWithLength { array: ptr, length } = alloc_array_from_vec(out_buf);
+            *output_len = length;
 
             let mut artifact_bytes = Vec::new();
             artifact
                 .output(&mut artifact_bytes)
                 .expect("Artifact serialization does not fail.");
-            artifact_bytes.shrink_to_fit();
-            *output_artifact_len = artifact_bytes.len() as size_t;
-            *output_artifact_bytes = artifact_bytes.as_mut_ptr();
-            std::mem::forget(artifact_bytes);
+            let ArrayWithLength { array, length } = alloc_array_from_vec(artifact_bytes);
+            *output_artifact_len = length;
+            *output_artifact_bytes = array;
 
             ptr
         }
